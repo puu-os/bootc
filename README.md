@@ -38,9 +38,9 @@ Default network services available after installation:
 
 ### Building
 
-    make BOARD=puu_amd64 refresh-flatpaks
+    make BOARD=puu_amd64 flatpak-update
     make BOARD=puu_amd64 build PUU_COSIGN_KEYS=
-    make BOARD=puu_arm64 refresh-flatpaks
+    make BOARD=puu_arm64 flatpak-update
     make BOARD=puu_arm64 build PUU_COSIGN_KEYS=
     make BOARD=puu_amd64 burn DEVICE=/dev/sdX
     make lint
