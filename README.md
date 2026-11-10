@@ -7,6 +7,15 @@ Puu OS is a bootc container operating system. It provides the means to create
 your own images and the supply chain for OS updates using any standard OCI
 container repository.
 
+**NOTE:** This is a pre-release project i.e., backwards compatibility breaking
+updates this happen commonly.
+
+## Development
+
+    make help
+
+## Components
+
 Puu OS builds on top of the following open source projects:
 
 - [bootc](https://bootc.dev/)
@@ -16,7 +25,6 @@ Puu OS builds on top of the following open source projects:
 - [GStreamer](https://gstreamer.freedesktop.org)
 - [K3s](https://k3s.io/)
 - [Linux](https://kernel.org)
-- [OSTree](https://github.com/ostreedev)
 - [PipeWire](https://pipewire.org)
 - [Skopeo](https://skopeo.org)
 - [systemd](https://systemd.io)
@@ -25,33 +33,11 @@ Puu OS builds on top of the following open source projects:
 
 ## Services
 
-Default network services available after installation:
+| Service    | URL                     |
+| ---------- | ------------------------|
+| Kubernetes | https://puu.local:6443  |
 
-- Kubernetes (K3s): `https://puu.local:6443`
-- SSH: port 22
-
-## Development
-
-### Listing the available boards
-
-    make list
-
-### Building
-
-    make BOARD=puu_amd64 flatpak-update
-    make BOARD=puu_amd64 build PUU_COSIGN_KEYS=
-    make BOARD=puu_arm64 flatpak-update
-    make BOARD=puu_arm64 build PUU_COSIGN_KEYS=
-    make BOARD=puu_amd64 burn DEVICE=/dev/sdX
-    make lint
-
-Set `PUU_COSIGN_KEYS` to a colon-separated list of signing keys for signed builds;
-set it empty explicitly for unsigned builds.
-
-### Releasing
-
-    make release VERSION=N
-    make publish
+Services URLs are still very much due to constant change.
 
 ## License
 
