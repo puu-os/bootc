@@ -1,5 +1,8 @@
 enable puu-live-setup.service
+enable postgresql.service
+enable puu-postgresql.service
 enable k3s.service
+enable puu-k3s-addons.service
 enable puu-nvidia-cdi-refresh.service
 enable puu-nvidia-cdi-refresh.path
 enable iwd.service

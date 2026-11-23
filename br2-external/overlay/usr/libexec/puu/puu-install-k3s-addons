@@ -1,0 +1,430 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) Opinsys Oy 2026
+
+from pathlib import Path
+import hashlib
+import ipaddress
+import json
+import os
+import secrets
+import subprocess
+import sys
+import time
+import urllib.error
+import urllib.request
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import puu_cluster as cluster
+
+
+NVIDIA_MANIFESTS = (
+    "30-nvidia-cdi-runtime.yaml",
+    "32-nvidia-device-plugin.yaml",
+    "34-kubeai-nvidia-policy.yaml",
+)
+
+PUU_NAMESPACE = cluster.PUU_NAMESPACE
+LITELLM_SERVICE = "litellm"
+LITELLM_PORT = 4000
+LITELLM_TIMEOUT_SEC = 900
+POLL_SEC = 5
+POSTGRESQL_SERVICE = "puu-postgresql"
+POSTGRESQL_PORT = 5432
+OPENWEBUI_DEPLOYMENT = "open-webui"
+OPENWEBUI_KEY_ALIAS = "open-webui"
+
+DB_PASSWORD_FILE = Path("/var/lib/puu/postgresql/litellm.pass")
+DB_SECRET_NAME = "puu-litellm-db"
+DB_SECRET_MANIFEST = "39-litellm-db-secret.yaml"
+POSTGRESQL_MANIFEST = "38-postgresql.yaml"
+API_ROUTE_MANIFEST = "22-puu-api.yaml"
+HOSTS_FILE = Path("/etc/hosts")
+AVAHI_API_UNIT = "puu-avahi-api-alias.service"
+
+MASTER_KEY_CREDENTIAL = "litellm-master-key"
+MASTER_KEY_STORE = Path("/etc/credstore.encrypted")
+MASTER_KEY_SECRET_NAME = "puu-litellm-masterkey"
+MASTER_KEY_MANIFEST = "39-litellm-masterkey.yaml"
+AUTH_MANIFEST = "40-litellm-auth.yaml"
+OPENWEBUI_KEY_SECRET_NAME = "puu-litellm-openwebui-key"
+OPENWEBUI_KEY_MANIFEST = "44-litellm-openwebui-key.yaml"
+
+
+def apply_crds(crd_src: Path) -> None:
+    if not crd_src.is_dir():
+        return
+    cluster.run_kubectl("apply", "--server-side", "--force-conflicts", "-f", str(crd_src))
+    cluster.run_kubectl("wait", "--for=condition=Established", "--timeout=120s", "customresourcedefinition", "--all")
+
+
+def copy_manifests(manifest_src: Path, manifest_dst: Path) -> None:
+    manifest_dst.mkdir(parents=True, exist_ok=True, mode=0o700)
+    hardware = subprocess.run([Path(__file__).with_name("puu-has-nvidia-hardware")], check=False)
+    if hardware.returncode not in (0, 1):
+        hardware.check_returncode()
+    has_nvidia = hardware.returncode == 0
+    if not has_nvidia:
+        for name in NVIDIA_MANIFESTS:
+            (manifest_dst / name).unlink(missing_ok=True)
+
+    if not manifest_src.is_dir():
+        return
+
+    for manifest in sorted(manifest_src.glob("*.yaml")):
+        if manifest.name in NVIDIA_MANIFESTS and not has_nvidia:
+            continue
+        cluster.atomic_write_text(manifest_dst / manifest.name, manifest.read_text(encoding="utf-8"), 0o644)
+
+
+def write_secret(manifest_dst: Path, filename: str, name: str, data: dict[str, str]) -> None:
+    for value in data.values():
+        if "'" in value or "\n" in value:
+            sys.exit(f"{name}: secret values cannot contain quotes or newlines")
+    lines = [
+        "apiVersion: v1",
+        "kind: Secret",
+        "metadata:",
+        f"  name: {name}",
+        f"  namespace: {PUU_NAMESPACE}",
+        "type: Opaque",
+        "stringData:",
+    ]
+    lines += [f"  {key}: '{value}'" for key, value in data.items()]
+    cluster.atomic_write_text(manifest_dst / filename, "\n".join(lines) + "\n", 0o600)
+
+
+def secret_value(path: Path, key: str) -> str | None:
+    if not path.is_file():
+        return None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        name, separator, value = line.partition(":")
+        if separator and name.strip() == key:
+            return value.strip().strip("'") or None
+    return None
+
+
+def ensure_webui_secret(manifest_dst: Path) -> None:
+    secret_path = manifest_dst / "44-open-webui-secret.yaml"
+    if secret_path.exists():
+        return
+    secret_key = secrets.token_hex(32)
+    cluster.atomic_write_text(
+        secret_path,
+        "apiVersion: v1\nkind: Namespace\nmetadata:\n  name: puu\n"
+        "---\napiVersion: v1\nkind: Secret\nmetadata:\n"
+        "  name: open-webui-secret\n  namespace: puu\n"
+        "type: Opaque\nstringData:\n"
+        f"  secretkey: '{secret_key}'\n",
+        0o600,
+    )
+
+
+def service_dns(name: str) -> str:
+    return f"{name}.{PUU_NAMESPACE}.svc.cluster.local"
+
+
+def node_internal_ip() -> str:
+    node = cluster.resolve_k3s_node_name()
+    if not cluster.wait_for_node(node):
+        sys.exit(f"node {node} did not register")
+    output = cluster.run_kubectl(
+        "get", "node", node, "-o", 'jsonpath={.status.addresses[?(@.type=="InternalIP")].address}'
+    ).stdout
+    addresses = [ipaddress.ip_address(value) for value in output.split()]
+    if not addresses:
+        sys.exit(f"node {node} has no internal address")
+    return str(next((address for address in addresses if address.version == 4), addresses[0]))
+
+
+def read_litellm_db_password() -> str:
+    try:
+        password = DB_PASSWORD_FILE.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        sys.exit(f"{DB_PASSWORD_FILE}: {exc.strerror}; puu-postgresql.service must run first")
+    if not password or any(character not in "0123456789abcdef" for character in password):
+        sys.exit(f"{DB_PASSWORD_FILE} does not hold a generated password")
+    return password
+
+
+def ensure_postgresql_endpointslice(manifest_dst: Path) -> None:
+    address = node_internal_ip()
+    cluster.atomic_write_text(
+        manifest_dst / POSTGRESQL_MANIFEST,
+        f"""apiVersion: v1
+kind: Service
+metadata:
+  name: {POSTGRESQL_SERVICE}
+  namespace: {PUU_NAMESPACE}
+spec:
+  ports:
+    - name: postgresql
+      port: {POSTGRESQL_PORT}
+      targetPort: {POSTGRESQL_PORT}
+---
+apiVersion: discovery.k8s.io/v1
+kind: EndpointSlice
+metadata:
+  name: {POSTGRESQL_SERVICE}
+  namespace: {PUU_NAMESPACE}
+  labels:
+    kubernetes.io/service-name: {POSTGRESQL_SERVICE}
+    endpointslice.kubernetes.io/managed-by: io.github.puu_os.puu
+addressType: {"IPv4" if ipaddress.ip_address(address).version == 4 else "IPv6"}
+ports:
+  - name: postgresql
+    protocol: TCP
+    port: {POSTGRESQL_PORT}
+endpoints:
+  - addresses:
+      - "{address}"
+    conditions:
+      ready: true
+""",
+        0o644,
+    )
+
+
+def ensure_api_route(manifest_dst: Path) -> None:
+    address = node_internal_ip()
+    existing = []
+    if HOSTS_FILE.is_file():
+        existing = [
+            line for line in HOSTS_FILE.read_text(encoding="utf-8", errors="ignore").splitlines()
+            if not line.endswith("# puu-api")
+        ]
+    if not any(line.split()[:1] == ["127.0.0.1"] for line in existing if not line.lstrip().startswith("#")):
+        existing.insert(0, "127.0.0.1 localhost localhost.localdomain")
+    cluster.atomic_write_text(HOSTS_FILE, "\n".join(existing) + "\n", 0o644)
+
+    host_fqdns = cluster.discover_host_fqdns()
+    api_hostnames = [f"api.{fqdn}" for fqdn in host_fqdns]
+    host_lines = "\n".join(f"    - {host}" for host in api_hostnames)
+    cluster.atomic_write_text(
+        manifest_dst / API_ROUTE_MANIFEST,
+        f"""apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: puu-api
+  namespace: {PUU_NAMESPACE}
+spec:
+  parentRefs:
+    - name: puu-gateway
+  hostnames:
+{host_lines}
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /
+      backendRefs:
+        - name: {LITELLM_SERVICE}
+          port: {LITELLM_PORT}
+""",
+        0o644,
+    )
+
+    existing.append(f"{address} {' '.join(host_fqdns + api_hostnames)} # puu-api")
+    cluster.atomic_write_text(HOSTS_FILE, "\n".join(existing) + "\n", 0o644)
+
+    avahi_api = f"api.{cluster.avahi_host_fqdn()}"
+    subprocess.run(["/usr/bin/systemctl", "stop", AVAHI_API_UNIT], capture_output=True, check=False)
+    subprocess.run(
+        [
+            "/usr/bin/systemd-run",
+            f"--unit={AVAHI_API_UNIT}",
+            "--collect",
+            "--property=Restart=on-failure",
+            "--property=After=avahi-daemon.service",
+            "/usr/bin/avahi-publish",
+            "-a",
+            "-R",
+            "-f",
+            avahi_api,
+            address,
+        ],
+        capture_output=True,
+        check=False,
+    )
+
+def ensure_litellm_db(manifest_dst: Path) -> None:
+    write_secret(
+        manifest_dst,
+        DB_SECRET_MANIFEST,
+        DB_SECRET_NAME,
+        {
+            "username": "litellm",
+            "password": read_litellm_db_password(),
+            "endpoint": service_dns(POSTGRESQL_SERVICE),
+        },
+    )
+
+
+def master_key_from_credential() -> str | None:
+    credential_dir = os.environ.get("CREDENTIALS_DIRECTORY")
+    if not credential_dir:
+        return None
+    try:
+        master_key = (Path(credential_dir) / MASTER_KEY_CREDENTIAL).read_text(encoding="utf-8").strip()
+    except OSError:
+        if (MASTER_KEY_STORE / MASTER_KEY_CREDENTIAL).exists():
+            sys.exit(
+                f"{MASTER_KEY_STORE / MASTER_KEY_CREDENTIAL} cannot be decrypted; re-encrypt it with "
+                "--with-key=host or remove it to serve keyless"
+            )
+        return None
+    return master_key or None
+
+
+def ensure_litellm_auth(manifest_dst: Path) -> str:
+    auth_manifest = manifest_dst / AUTH_MANIFEST
+    master_key = master_key_from_credential()
+    old_key = secret_value(manifest_dst / MASTER_KEY_MANIFEST, "masterkey")
+    management_key = master_key or old_key or "sk-" + secrets.token_urlsafe(32)
+    salt_key = secret_value(manifest_dst / MASTER_KEY_MANIFEST, "saltkey") or secrets.token_urlsafe(32)
+    checksum = hashlib.sha256(json.dumps([management_key, salt_key]).encode()).hexdigest()
+    write_secret(manifest_dst, MASTER_KEY_MANIFEST, MASTER_KEY_SECRET_NAME, {"masterkey": management_key, "saltkey": salt_key})
+    cluster.atomic_write_text(
+        auth_manifest,
+        f"""apiVersion: helm.cattle.io/v1
+kind: HelmChartConfig
+metadata:
+  name: {LITELLM_SERVICE}
+  namespace: kube-system
+spec:
+  valuesContent: |-
+    extraEnvVars:
+      - name: PUU_LITELLM_MASTER_KEY
+        valueFrom:
+          secretKeyRef:
+            name: {MASTER_KEY_SECRET_NAME}
+            key: masterkey
+      - name: PUU_LITELLM_REQUIRE_KEY
+        value: "{str(master_key is not None).lower()}"
+      - name: LITELLM_SALT_KEY
+        valueFrom:
+          secretKeyRef:
+            name: {MASTER_KEY_SECRET_NAME}
+            key: saltkey
+    podAnnotations:
+      github.com/puu-os.litellm-credentials: "{checksum}"
+""",
+        0o600,
+    )
+    cluster.run_kubectl("apply", "-f", str(manifest_dst / MASTER_KEY_MANIFEST))
+    cluster.run_kubectl("apply", "-f", str(auth_manifest))
+    return management_key
+
+
+def litellm_address() -> str | None:
+    proc = cluster.run_kubectl(
+        "get", "service", LITELLM_SERVICE, "--namespace", PUU_NAMESPACE, "-o", "jsonpath={.spec.clusterIP}", check=False
+    )
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip() or None
+
+
+def litellm_request(method: str, path: str, api_key: str, payload: dict | None = None) -> tuple[int, dict]:
+    address = litellm_address()
+    if address is None:
+        return 0, {}
+    request = urllib.request.Request(
+        f"http://{address}:{LITELLM_PORT}{path}",
+        data=json.dumps(payload).encode() if payload is not None else None,
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        method=method,
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return response.status, parse_json(response.read())
+    except urllib.error.HTTPError as exc:
+        return exc.code, parse_json(exc.read())
+    except (urllib.error.URLError, TimeoutError, OSError):
+        return 0, {}
+
+
+def parse_json(raw: bytes) -> dict:
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return {}
+    return parsed if isinstance(parsed, dict) else {}
+
+
+def openwebui_key_is_valid(key: str) -> bool | None:
+    deadline = time.monotonic() + LITELLM_TIMEOUT_SEC
+    while time.monotonic() < deadline:
+        status, _ = litellm_request("GET", "/v1/models", key)
+        if status == 200:
+            return True
+        if status in (401, 403):
+            return False
+        time.sleep(POLL_SEC)
+    return None
+
+
+def mint_openwebui_key(master_key: str) -> str:
+    deadline = time.monotonic() + LITELLM_TIMEOUT_SEC
+    while time.monotonic() < deadline:
+        status, payload = litellm_request("POST", "/key/generate", master_key, {"key_alias": OPENWEBUI_KEY_ALIAS})
+        key = payload.get("key")
+        if status == 200 and isinstance(key, str) and key:
+            return key
+        time.sleep(POLL_SEC)
+    sys.exit("LiteLLM did not mint an OpenWebUI key")
+
+
+def ensure_openwebui_key(manifest_dst: Path, master_key: str) -> None:
+    key_manifest = manifest_dst / OPENWEBUI_KEY_MANIFEST
+    deadline = time.monotonic() + LITELLM_TIMEOUT_SEC
+    while time.monotonic() < deadline:
+        status, _ = litellm_request("GET", "/key/list?page=1&size=1", master_key)
+        if status == 200:
+            break
+        time.sleep(POLL_SEC)
+    else:
+        sys.exit("LiteLLM management API did not become ready")
+    stored_key = secret_value(key_manifest, "api_key")
+    valid = bool(stored_key and stored_key.startswith("sk-")) and openwebui_key_is_valid(stored_key)
+    if valid is None:
+        sys.exit("LiteLLM did not answer the OpenWebUI key probe")
+    if valid:
+        return
+    write_secret(
+        manifest_dst,
+        OPENWEBUI_KEY_MANIFEST,
+        OPENWEBUI_KEY_SECRET_NAME,
+        {"api_key": mint_openwebui_key(master_key)},
+    )
+    cluster.run_kubectl("apply", "-f", str(key_manifest))
+    if stored_key is None:
+        return
+    cluster.run_kubectl("rollout", "restart", f"deployment/{OPENWEBUI_DEPLOYMENT}", "--namespace", PUU_NAMESPACE)
+    cluster.run_kubectl("rollout", "status", f"deployment/{OPENWEBUI_DEPLOYMENT}", "--namespace", PUU_NAMESPACE, "--timeout=300s")
+
+
+def main() -> None:
+    manifest_src = Path("/usr/share/puu/k3s/manifests")
+    manifest_dst = Path("/var/lib/rancher/k3s/server/manifests")
+    crd_src = Path("/usr/share/puu/k3s/crds")
+
+    if not cluster.wait_for_kubectl("get", "--raw=/readyz"):
+        sys.exit("kubernetes API did not become ready")
+    try:
+        apply_crds(crd_src)
+    except subprocess.CalledProcessError as exc:
+        sys.exit(f"{' '.join(exc.cmd[2:])}: {exc.stderr.strip()}")
+    cluster.run_kubectl("create", "namespace", PUU_NAMESPACE, check=False)
+    manifest_dst.mkdir(parents=True, exist_ok=True, mode=0o700)
+    master_key = ensure_litellm_auth(manifest_dst)
+    copy_manifests(manifest_src, manifest_dst)
+    ensure_webui_secret(manifest_dst)
+    ensure_postgresql_endpointslice(manifest_dst)
+    ensure_api_route(manifest_dst)
+    ensure_litellm_db(manifest_dst)
+    ensure_openwebui_key(manifest_dst, master_key)
+
+
+if __name__ == "__main__":
+    main()
