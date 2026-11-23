@@ -48,3 +48,12 @@ sys.exit(status)
     exit 1
   fi
 )
+
+awk '
+  /^[[:space:]]*chart:[[:space:]]+["\047]?oci:\/\// &&
+  $0 !~ /@sha256:[0-9a-f]{64}["\047]?([[:space:]]+#.*)?[[:space:]]*$/ {
+    printf "error: OCI Helm chart is not pinned by digest: %s:%d: %s\n", FILENAME, FNR, $0 > "/dev/stderr"
+    invalid = 1
+  }
+  END { if (invalid) exit 1 }
+' br2-external/overlay/usr/share/puu/k3s/manifests/*.yaml

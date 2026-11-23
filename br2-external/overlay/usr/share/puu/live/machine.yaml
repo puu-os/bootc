@@ -44,6 +44,9 @@ seeds:
     liveStore: /var/lib/flatpak
     syncHelper: /usr/libexec/puu/puu-flatpak-sync
     manifestPath: /usr/share/puu/flatpaks.list
+  - name: models
+    target: /var/lib/vllm/models
+    liveStore: /var/lib/vllm/models
 
 k3s:
   role: server
