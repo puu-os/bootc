@@ -87,6 +87,32 @@ after five idle minutes. The first request can take longer while the image
 and model weights download. To remove the model, delete its Kubernetes
 `Model` in the `puu` namespace and remove its LiteLLM mapping.
 
+## QSFP networking
+
+On nodes with two QSFP ports, `puu-qsfp setup` creates the `puu-qsfp0`
+NetworkManager bridge with spanning tree and configures K3s to use the bridge
+address and interface. Use a different IPv4 address in the same subnet on each
+node. Configure this before joining the cluster; changing a running node's
+network can interrupt cluster traffic.
+
+```sh
+qsfp=/usr/libexec/puu/puu-qsfp
+sudo "$qsfp" setup 172.30.0.1/24
+"$qsfp" status
+"$qsfp" wait --timeout 120
+sudo systemctl restart k3s.service
+```
+
+Once the peer is configured, run `"$qsfp" check 172.30.0.2`.
+
+`setup` auto-detects the ports. Use `--ports port1,port2` to choose them
+explicitly and `--mtu` to set the bridge and member MTU. `status` prints the
+address, ports, and carrier state. `wait` requires an IPv4 address and carrier
+and defaults to 120 seconds. `check` also pings any peer addresses given.
+
+To remove the bridge profiles and K3s override, run `sudo "$qsfp" rollback`
+and restart `k3s.service` to apply the change.
+
 ## License
 
 Puu OS bootc container is licensed under the GNU General Public License 2.0 or a
