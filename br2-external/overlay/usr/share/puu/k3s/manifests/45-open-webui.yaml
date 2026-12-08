@@ -145,6 +145,21 @@ spec:
               value: "False"
             - name: ENABLE_SIGNUP
               value: "False"
+            - name: ENABLE_LOGIN_FORM
+              valueFrom:
+                secretKeyRef:
+                  name: open-webui-auth
+                  key: enable_login_form
+            - name: WEBUI_ADMIN_EMAIL
+              valueFrom:
+                secretKeyRef:
+                  name: open-webui-auth
+                  key: admin_email
+            - name: WEBUI_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: open-webui-auth
+                  key: admin_password
             - name: REFERRER_POLICY
               value: no-referrer
             - name: ENABLE_OLLAMA_API

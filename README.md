@@ -53,6 +53,17 @@ sudo systemd-creds encrypt --with-key=host - /etc/credstore.encrypted/litellm-ma
 sudo systemctl restart puu-k3s-addons.service
 ```
 
+## Open WebUI
+
+Open WebUI hides its login form until an administrator password is stored.
+The first start with the password creates the administrator
+`admin@puu.local`; later changes to the password take place in Open WebUI:
+
+```sh
+sudo systemd-creds encrypt --with-key=host - \
+  /etc/credstore.encrypted/open-webui-admin-password
+sudo systemctl restart puu-k3s-addons.service
+```
 ## KubeAI models
 
 No model is enabled by default. On a supported NVIDIA system, opt in to
