@@ -113,6 +113,13 @@ and defaults to 120 seconds. `check` also pings any peer addresses given.
 To remove the bridge profiles and K3s override, run `sudo "$qsfp" rollback`
 and restart `k3s.service` to apply the change.
 
+## Toolbx
+
+The default Fedora Toolbx image is outside the Puu image policy and its pull
+is rejected. Use `toolbox create --image` with a Toolbx-compatible image from
+the configured Puu namespace (`quay.io/puu` by default). Signed Puu builds
+also require a trusted image signature.
+
 ## License
 
 Puu OS bootc container is licensed under the GNU General Public License 2.0 or a
