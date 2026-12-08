@@ -82,12 +82,13 @@ def valid_timestamp(value) -> bool:
 
 
 def secure_parent(path: Path, missing_ok=False) -> bool:
-    parent = path.parent
-    if not parent.exists():
-        return False if missing_ok else False
-    if not parent.is_dir():
-        return False
-    if parent.stat().st_uid != 0 and not os.environ.get("PUU_TEST"):
+    try:
+        info = path.parent.stat()
+    except FileNotFoundError:
+        if missing_ok:
+            return False
+        raise
+    if not stat.S_ISDIR(info.st_mode) or (info.st_uid != 0 and not os.environ.get("PUU_TEST")):
         raise ValueError("Unsafe setup directory")
     return True
 
