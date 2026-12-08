@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) Opinsys Oy 2026
+
+config BR2_PACKAGE_PRISM_TERNARY
+	bool "prism-ternary"
+	depends on BR2_PACKAGE_PYTHON3
+	help
+	  Build the vLLM plugin for Prism ML ternary (Bonsai)
+	  checkpoints as a wheel for the vLLM container. The host
+	  does not import it.
+
+	  https://github.com/fraserprice/bonsai-vllm
