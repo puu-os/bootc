@@ -24,6 +24,9 @@ NVIDIA_MANIFESTS = (
     "34-kubeai-nvidia-policy.yaml",
 )
 
+SHIPPED_MANIFESTS_FILE = Path("/var/lib/puu/k3s-manifests.list")
+RETIRED_MANIFEST_DIR = Path("/var/lib/puu/k3s-retired-manifests")
+
 PUU_NAMESPACE = cluster.PUU_NAMESPACE
 LITELLM_SERVICE = "litellm"
 LITELLM_PORT = 4000
@@ -58,23 +61,48 @@ def apply_crds(crd_src: Path) -> None:
     cluster.run_kubectl("wait", "--for=condition=Established", "--timeout=120s", "customresourcedefinition", "--all")
 
 
+def retire_manifests(manifest_dst: Path, names: set[str]) -> None:
+    RETIRED_MANIFEST_DIR.mkdir(parents=True, exist_ok=True, mode=0o700)
+    for name in sorted(names):
+        try:
+            os.replace(manifest_dst / name, RETIRED_MANIFEST_DIR / name)
+        except FileNotFoundError:
+            pass
+
+    # A manifest stays here until its resources are gone, so a failed delete
+    # is retried on the next run.
+    for manifest in sorted(RETIRED_MANIFEST_DIR.glob("*.yaml")):
+        proc = cluster.run_kubectl("delete", "--ignore-not-found", "--timeout=300s", "-f", str(manifest),
+                                   check=False)
+        if proc.returncode != 0:
+            print(f"cannot retire {manifest.name}: {proc.stderr.strip()}", file=sys.stderr)
+            continue
+        # k3s names the Addon tracking a manifest after its file name.
+        cluster.run_kubectl("delete", "addon.k3s.cattle.io", "--namespace=kube-system", "--ignore-not-found",
+                            manifest.name.split(".", 1)[0])
+        manifest.unlink()
+
+
 def copy_manifests(manifest_src: Path, manifest_dst: Path) -> None:
     manifest_dst.mkdir(parents=True, exist_ok=True, mode=0o700)
     hardware = subprocess.run([Path(__file__).with_name("puu-has-nvidia-hardware")], check=False)
     if hardware.returncode not in (0, 1):
         hardware.check_returncode()
     has_nvidia = hardware.returncode == 0
-    if not has_nvidia:
-        for name in NVIDIA_MANIFESTS:
-            (manifest_dst / name).unlink(missing_ok=True)
 
-    if not manifest_src.is_dir():
-        return
+    manifests = sorted(manifest_src.glob("*.yaml")) if manifest_src.is_dir() else []
+    shipped = [manifest for manifest in manifests if has_nvidia or manifest.name not in NVIDIA_MANIFESTS]
+    try:
+        previous = set(SHIPPED_MANIFESTS_FILE.read_text(encoding="utf-8").split())
+    except FileNotFoundError:
+        previous = set()
 
-    for manifest in sorted(manifest_src.glob("*.yaml")):
-        if manifest.name in NVIDIA_MANIFESTS and not has_nvidia:
-            continue
+    # Retire first: a shipped manifest may take over objects of a retired one.
+    retire_manifests(manifest_dst, previous.union(NVIDIA_MANIFESTS)
+                     - {manifest.name for manifest in shipped})
+    for manifest in shipped:
         cluster.atomic_write_text(manifest_dst / manifest.name, manifest.read_text(encoding="utf-8"), 0o644)
+    cluster.atomic_write_text(SHIPPED_MANIFESTS_FILE, "".join(f"{manifest.name}\n" for manifest in shipped))
 
 
 def write_secret(manifest_dst: Path, filename: str, name: str, data: dict[str, str]) -> None:
