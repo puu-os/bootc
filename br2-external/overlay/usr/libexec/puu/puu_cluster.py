@@ -149,12 +149,16 @@ def run_kubectl(*args: str, check: bool = True, timeout: float | None = None,
 
 
 def wait_for_kubectl(*args: str, timeout_sec: int = 240) -> bool:
-    start = time.time()
-    while time.time() - start < timeout_sec:
-        proc = run_kubectl(*args, check=False)
-        if proc.returncode == 0:
-            return True
-        time.sleep(2)
+    deadline = time.monotonic() + timeout_sec
+    while (remaining := deadline - time.monotonic()) > 0:
+        try:
+            proc = run_kubectl(*args, check=False, timeout=min(remaining, 10))
+        except subprocess.TimeoutExpired:
+            pass
+        else:
+            if proc.returncode == 0:
+                return True
+        time.sleep(min(2, max(0, deadline - time.monotonic())))
     return False
 
 
