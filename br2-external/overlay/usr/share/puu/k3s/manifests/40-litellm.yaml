@@ -45,7 +45,10 @@ spec:
         from litellm.proxy.proxy_cli import run_server
 
         os.environ.setdefault("STORE_MODEL_IN_DB", "True")
-        os.environ.setdefault("LITELLM_SALT_KEY", os.environ.get("PUU_LITELLM_MASTER_KEY") or "puu-litellm-salt")
+        # The salt key encrypts stored credentials; a fallback would lock them
+        # to a key that the next start with the real one cannot decrypt.
+        if not os.environ.get("LITELLM_SALT_KEY"):
+            raise SystemExit("LITELLM_SALT_KEY is not set")
         _models = u.get_available_models_for_user
         _keyless = os.environ.get("PUU_LITELLM_REQUIRE_KEY") == "false"
         a = importlib.import_module("litellm.proxy.auth.user_api_key_auth")
