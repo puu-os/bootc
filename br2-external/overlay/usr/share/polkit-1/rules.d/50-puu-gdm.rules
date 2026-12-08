@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
 polkit.addRule(function(action, subject) {
     var powerActions = [
         "org.freedesktop.color-manager.create-device",

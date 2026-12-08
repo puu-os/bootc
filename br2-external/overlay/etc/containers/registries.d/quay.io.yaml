@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 docker:
   quay.io/puu:
     use-sigstore-attachments: true

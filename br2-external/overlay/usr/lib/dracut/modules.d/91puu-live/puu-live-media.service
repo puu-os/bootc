@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 [Unit]
 Description=Validate live boot medium and mount its installer payload
 DefaultDependencies=no
