@@ -12,11 +12,6 @@ set -euo pipefail
 PUU_ARCH="${2:?arch argument must be set (amd64 or arm64)}"
 : "${PUU_COSIGN_KEYS?PUU_COSIGN_KEYS must be set (empty for unsigned builds)}"
 
-# Buildroot copies the overlay as is, including the Python caches that local
-# runs of its scripts leave behind. Drop them, also those of earlier builds.
-while IFS= read -r -d '' dir; do
-  rm -rf -- "${TARGET_DIR}/${dir}/__pycache__"
-done < <(find "${BR2_EXTERNAL_PUU_PATH}/overlay" -name __pycache__ -prune -o -type d -printf '%P\0')
 cosign_key_paths=()
 
 kernel_version() {
