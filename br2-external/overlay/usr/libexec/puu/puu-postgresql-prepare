@@ -1,0 +1,25 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) Opinsys Oy 2026
+#
+# Buildroot's unit initializes the cluster with a bare "pg_ctl initdb", which
+# trusts every local and loopback connection and so lets any local user act as
+# the database superuser.  Initialize with peer and SCRAM authentication
+# instead, and convert the trust rules of clusters created by that unit.
+
+set -eu
+
+PGDATA=/var/lib/pgsql
+HBA=$PGDATA/pg_hba.conf
+TRUST='^(local|host[a-z]*)[[:space:]].*[[:space:]]trust[[:space:]]*$'
+
+if [ ! -f "$PGDATA/PG_VERSION" ]; then
+	/usr/bin/initdb -D "$PGDATA" --auth-local=peer --auth-host=scram-sha-256
+fi
+
+if grep -Eq "$TRUST" "$HBA"; then
+	sed -i -E \
+		-e 's/^(local[[:space:]].*[[:space:]])trust[[:space:]]*$/\1peer/' \
+		-e 's/^(host[a-z]*[[:space:]].*[[:space:]])trust[[:space:]]*$/\1scram-sha-256/' \
+		"$HBA"
+fi
