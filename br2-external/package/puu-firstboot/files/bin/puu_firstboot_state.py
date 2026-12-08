@@ -14,6 +14,7 @@ STATUS_PATH = Path("/run/puu-firstboot/status.json")
 COMPLETION_PATH = Path("/var/lib/puu/firstboot/completed.json")
 ENROLLMENT_PATH = Path("/var/lib/puu/firstboot/enrolled.json")
 IDENTITY_PATH = Path("/var/lib/puu/identity.json")
+IDENTITY_FAILED_PATH = IDENTITY_PATH.with_name("identity-failed.json")
 BOOT_ID_PATH = Path("/proc/sys/kernel/random/boot_id")
 MACHINE_ID_PATH = Path("/etc/machine-id")
 CMDLINE_PATH = Path("/proc/cmdline")
@@ -126,7 +127,7 @@ def read_enrollment(current_machine=True):
 def setup_required() -> bool:
     pending = pending_identity()
     enrollment = read_enrollment(current_machine=not pending)
-    return pending or enrollment is not None
+    return pending or enrollment is not None or IDENTITY_FAILED_PATH.exists()
 
 
 def verification_valid(value):
@@ -143,7 +144,7 @@ def verification_valid(value):
 def completion_valid() -> bool:
     try:
         enrollment = read_enrollment()
-        if enrollment is None or pending_identity():
+        if enrollment is None or pending_identity() or IDENTITY_FAILED_PATH.exists():
             return False
         value = read_record(COMPLETION_PATH)
         return (

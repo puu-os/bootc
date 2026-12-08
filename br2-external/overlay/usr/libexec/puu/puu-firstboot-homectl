@@ -7,7 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-IDENTITY = Path("/var/lib/puu/identity.json")
+import puu_firstboot_state as fs
 
 
 def run(argv, *, input_data=None, check=True, redacted=False):
@@ -18,11 +18,14 @@ def run(argv, *, input_data=None, check=True, redacted=False):
         text=True,
     )
     if check and result.returncode != 0:
-        print("$ " + ("<redacted>" if redacted else " ".join(argv)), file=sys.stderr)
-        if result.stdout:
-            print(result.stdout, file=sys.stderr)
-        if result.stderr:
-            print(result.stderr, file=sys.stderr)
+        if redacted:
+            print(f"{argv[0]} failed with status {result.returncode}", file=sys.stderr)
+        else:
+            print("$ " + " ".join(argv), file=sys.stderr)
+            if result.stdout:
+                print(result.stdout, file=sys.stderr)
+            if result.stderr:
+                print(result.stderr, file=sys.stderr)
         raise SystemExit(result.returncode)
     return result
 
@@ -33,10 +36,10 @@ def local_passwd_user_exists(name: str) -> bool:
 
 
 def main():
-    if not IDENTITY.exists():
+    try:
+        identity = json.loads(fs.IDENTITY_PATH.read_text(encoding="utf-8"))
+    except FileNotFoundError:
         return
-
-    identity = json.loads(IDENTITY.read_text(encoding="utf-8"))
 
     username = identity["userName"]
     real_name = identity.get("realName")
@@ -49,11 +52,17 @@ def main():
 
     known = run(["/usr/bin/homectl", "inspect", username], check=False)
     if known.returncode != 0:
-        run(
-            ["/usr/bin/homectl", "create", "--identity=-"],
-            input_data=record,
-            redacted=True,
-        )
+        # Do not let removing failed credentials look like a completed setup.
+        fs.atomic_record(fs.IDENTITY_FAILED_PATH, {"schema": 1})
+        try:
+            run(
+                ["/usr/bin/homectl", "create", "--identity=-"],
+                input_data=record,
+                redacted=True,
+            )
+        except (OSError, SystemExit):
+            fs.IDENTITY_PATH.unlink(missing_ok=True)
+            raise
 
     run([
         "/usr/bin/busctl", "--timeout=30", "call",
@@ -70,7 +79,8 @@ def main():
         encoding="utf-8",
     )
 
-    IDENTITY.unlink(missing_ok=True)
+    fs.IDENTITY_FAILED_PATH.unlink(missing_ok=True)
+    fs.IDENTITY_PATH.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
