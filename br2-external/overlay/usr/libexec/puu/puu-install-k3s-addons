@@ -45,13 +45,17 @@ API_ROUTE_MANIFEST = "22-puu-api.yaml"
 HOSTS_FILE = Path("/etc/hosts")
 AVAHI_API_UNIT = "puu-avahi-api-alias.service"
 
+CREDENTIAL_STORE = Path("/etc/credstore.encrypted")
 MASTER_KEY_CREDENTIAL = "litellm-master-key"
-MASTER_KEY_STORE = Path("/etc/credstore.encrypted")
 MASTER_KEY_SECRET_NAME = "puu-litellm-masterkey"
 MASTER_KEY_MANIFEST = "39-litellm-masterkey.yaml"
 AUTH_MANIFEST = "40-litellm-auth.yaml"
 OPENWEBUI_KEY_SECRET_NAME = "puu-litellm-openwebui-key"
 OPENWEBUI_KEY_MANIFEST = "44-litellm-openwebui-key.yaml"
+OPENWEBUI_ADMIN_CREDENTIAL = "open-webui-admin-password"
+OPENWEBUI_ADMIN_EMAIL = "admin@puu.local"
+OPENWEBUI_AUTH_SECRET_NAME = "open-webui-auth"
+OPENWEBUI_AUTH_MANIFEST = "44-open-webui-auth.yaml"
 
 
 def apply_crds(crd_src: Path) -> None:
@@ -147,6 +151,27 @@ def ensure_webui_secret(manifest_dst: Path) -> None:
         0o600,
     )
 
+
+def ensure_webui_auth(manifest_dst: Path) -> None:
+    # Open WebUI makes the first account that signs up an administrator, even
+    # with ENABLE_SIGNUP=False. Seed the administrator from the credential, and
+    # without one hide the login form, which also refuses the first signup.
+    auth_manifest = manifest_dst / OPENWEBUI_AUTH_MANIFEST
+    old_manifest = auth_manifest.read_text(encoding="utf-8") if auth_manifest.is_file() else None
+    password = read_credential(OPENWEBUI_ADMIN_CREDENTIAL)
+    write_secret(
+        manifest_dst,
+        OPENWEBUI_AUTH_MANIFEST,
+        OPENWEBUI_AUTH_SECRET_NAME,
+        {
+            "admin_email": OPENWEBUI_ADMIN_EMAIL,
+            "admin_password": password or "",
+            "enable_login_form": str(password is not None),
+        },
+    )
+    cluster.run_kubectl("apply", "-f", str(auth_manifest))
+    if old_manifest is not None and old_manifest != auth_manifest.read_text(encoding="utf-8"):
+        cluster.run_kubectl("rollout", "restart", f"deployment/{OPENWEBUI_DEPLOYMENT}", "--namespace", PUU_NAMESPACE)
 
 def service_dns(name: str) -> str:
     return f"{name}.{PUU_NAMESPACE}.svc.cluster.local"
@@ -288,25 +313,22 @@ def ensure_litellm_db(manifest_dst: Path) -> None:
     )
 
 
-def master_key_from_credential() -> str | None:
+def read_credential(name: str) -> str | None:
     credential_dir = os.environ.get("CREDENTIALS_DIRECTORY")
     if not credential_dir:
         return None
     try:
-        master_key = (Path(credential_dir) / MASTER_KEY_CREDENTIAL).read_text(encoding="utf-8").strip()
+        value = (Path(credential_dir) / name).read_text(encoding="utf-8").strip()
     except OSError:
-        if (MASTER_KEY_STORE / MASTER_KEY_CREDENTIAL).exists():
-            sys.exit(
-                f"{MASTER_KEY_STORE / MASTER_KEY_CREDENTIAL} cannot be decrypted; re-encrypt it with "
-                "--with-key=host or remove it to serve keyless"
-            )
+        if (CREDENTIAL_STORE / name).exists():
+            sys.exit(f"{CREDENTIAL_STORE / name} cannot be decrypted; re-encrypt it with --with-key=host or remove it")
         return None
-    return master_key or None
+    return value or None
 
 
 def ensure_litellm_auth(manifest_dst: Path) -> str:
     auth_manifest = manifest_dst / AUTH_MANIFEST
-    master_key = master_key_from_credential()
+    master_key = read_credential(MASTER_KEY_CREDENTIAL)
     old_key = secret_value(manifest_dst / MASTER_KEY_MANIFEST, "masterkey")
     management_key = master_key or old_key or "sk-" + secrets.token_urlsafe(32)
     salt_key = secret_value(manifest_dst / MASTER_KEY_MANIFEST, "saltkey") or secrets.token_urlsafe(32)
@@ -446,6 +468,7 @@ def main() -> None:
     cluster.run_kubectl("create", "namespace", PUU_NAMESPACE, check=False)
     manifest_dst.mkdir(parents=True, exist_ok=True, mode=0o700)
     master_key = ensure_litellm_auth(manifest_dst)
+    ensure_webui_auth(manifest_dst)
     copy_manifests(manifest_src, manifest_dst)
     ensure_webui_secret(manifest_dst)
     ensure_postgresql_endpointslice(manifest_dst)
