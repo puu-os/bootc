@@ -3,10 +3,11 @@
 # Copyright (C) Opinsys Oy 2026
 #
 # Create the LiteLLM role and database in the host PostgreSQL server and let
-# cluster pods reach them.  Runs on every boot before puu-k3s-addons.service,
-# which publishes the credentials to the cluster.  The server itself listens on
-# every address from its first start (postgresql.service.d/puu.conf), while the
-# rules below admit cluster clients only.
+# cluster pods reach them.  Runs as the postgres user on every boot before
+# puu-k3s-addons.service, which publishes the credentials to the cluster.  The
+# server itself listens on every address from its first start
+# (postgresql.service.d/puu.conf), while the rules below admit cluster clients
+# only.
 
 set -eu
 

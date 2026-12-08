@@ -7,6 +7,9 @@ ConditionKernelCommandLine=!puu.live
 [Service]
 Type=oneshot
 RemainAfterExit=yes
+# Peer authentication admits the postgres superuser only to its own account.
+User=postgres
+Group=postgres
 ExecStart=/usr/libexec/puu/puu-init-litellm-db
 Restart=on-failure
 RestartSec=5s
