@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) Opinsys Oy 2026
 
-# shellcheck source=scripts/image-lib.sh
-. "${BASH_SOURCE%/*}/image-lib.sh"
+# shellcheck source=br2-external/board/puu/image-lib.sh
+. "${BASH_SOURCE%/*}/../br2-external/board/puu/image-lib.sh"
 
 flatpak_snapshot_error() {
   echo "${*}; run make flatpak-update BOARD=${BOARD:-puu_${PUU_ARCH:-<board>}}" >&2

@@ -15,8 +15,9 @@ export SOURCE_DATE_EPOCH TZ=UTC
 export PATH="${HOST_DIR}/bin:${HOST_DIR}/sbin:${PATH}"
 
 script_dir="${BASH_SOURCE%/*}"
-# shellcheck source=scripts/image-lib.sh
-. "${script_dir}/image-lib.sh"
+image_lib="${script_dir}/../br2-external/board/puu/image-lib.sh"
+# shellcheck source=br2-external/board/puu/image-lib.sh
+. "${image_lib}"
 init_puu_arch "${PUU_ARCH}"
 state_helper="${script_dir}/state.py"
 state="${BINARIES_DIR}/.image-live-rootfs.state"
@@ -36,7 +37,7 @@ esac
 inputs=(--value "arch=${PUU_ARCH}" --value "epoch=${SOURCE_DATE_EPOCH}"
   --value "oci_digest=${oci_digest}" --value "preseed=${PUU_FLATPAK_PRESEED:-1}"
   --value "flatpak_snapshot=${flatpak_key}")
-for path in "${BASH_SOURCE[0]}" "${script_dir}/image-lib.sh" "${state_helper}" \
+for path in "${BASH_SOURCE[0]}" "${image_lib}" "${state_helper}" \
   "${rootfs}" "${machine_src}" "${HOST_DIR}/bin/fakeroot" "${HOST_DIR}/bin/faked" \
   "${HOST_DIR}/bin/unsquashfs" "${HOST_DIR}/bin/mksquashfs"; do
   resolved=$(realpath -e "${path}")

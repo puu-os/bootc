@@ -12,57 +12,9 @@ set -euo pipefail
 PUU_ARCH="${2:?arch argument must be set (amd64 or arm64)}"
 : "${PUU_COSIGN_KEYS?PUU_COSIGN_KEYS must be set (empty for unsigned builds)}"
 
-cosign_key_paths=()
-
-kernel_version() {
-  local kver
-  kver=$(find "${TARGET_DIR}/usr/lib/modules" -mindepth 1 -maxdepth 1 -type d \
-    | sort -V | tail -n1)
-  test -n "$kver"
-  basename "$kver"
-}
-
-split_cosign_keys() {
-  cosign_key_paths=()
-  local keys="${PUU_COSIGN_KEYS:-}"
-  if [ -z "${keys}" ]; then
-    return 1
-  fi
-  if [[ "${keys}" == :* || "${keys}" == *: || "${keys}" == *::* ]]; then
-    echo "PUU_COSIGN_KEYS contains an empty entry" >&2
-    exit 1
-  fi
-  IFS=: read -r -a cosign_key_paths <<< "${keys}"
-}
-
-write_cosign_public_key() {
-  local key=$1 output=$2
-  test -f "${key}" \
-    || { echo "cosign key not found: ${key}" >&2; exit 1; }
-
-  COSIGN_PASSWORD="${PUU_COSIGN_PASSWORD:-}" \
-    cosign public-key --key "${key}" > "${output}"
-  chmod 0644 "${output}"
-}
-
-case "${PUU_ARCH}" in
-  amd64)
-    PUU_TARGET_ARCH=x86_64
-    PUU_KERNEL_IMAGE=bzImage
-    PUU_SERIAL_TTY=ttyS0
-    PUU_LDSO_NAME=ld-linux-x86-64.so.2
-    ;;
-  arm64)
-    PUU_TARGET_ARCH=aarch64
-    PUU_KERNEL_IMAGE=Image
-    PUU_SERIAL_TTY=
-    PUU_LDSO_NAME=ld-linux-aarch64.so.1
-    ;;
-  *)
-    echo "unknown PUU_ARCH: ${PUU_ARCH}" >&2
-    exit 1
-    ;;
-esac
+# shellcheck source=br2-external/board/puu/image-lib.sh
+. "${BASH_SOURCE%/*}/image-lib.sh"
+init_puu_arch "${PUU_ARCH}"
 
 install -Dm644 "${BASH_SOURCE%/*}/splash.png" \
   "${TARGET_DIR}/usr/share/plymouth/themes/puu/splash.png"

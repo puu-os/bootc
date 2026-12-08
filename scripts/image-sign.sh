@@ -14,8 +14,9 @@ set -euo pipefail
 export SOURCE_DATE_EPOCH TZ=UTC
 export PATH="${HOST_DIR}/bin:${HOST_DIR}/sbin:${PATH}"
 
-# shellcheck source=scripts/image-lib.sh
-. "${BASH_SOURCE%/*}/image-lib.sh"
+image_lib="${BASH_SOURCE%/*}/../br2-external/board/puu/image-lib.sh"
+# shellcheck source=br2-external/board/puu/image-lib.sh
+. "${image_lib}"
 init_puu_arch "${PUU_ARCH}"
 
 state_helper="${BASH_SOURCE%/*}/state.py"
@@ -46,7 +47,7 @@ mkdir -p "${work}/new" "${work}/old"
 
 inputs=(--value "arch=${PUU_ARCH}" --value "epoch=${SOURCE_DATE_EPOCH}"
   --value "version=${puu_version}" --value "target_imgref=${target_imgref}")
-for path in "${BASH_SOURCE[0]}" "${BASH_SOURCE%/*}/image-lib.sh" "${state_helper}" "${oci_source}"; do
+for path in "${BASH_SOURCE[0]}" "${image_lib}" "${state_helper}" "${oci_source}"; do
   resolved=$(realpath -e "${path}")
   inputs+=(--path "${path}")
   [ "${path}" = "${resolved}" ] || inputs+=(--path "${resolved}")
