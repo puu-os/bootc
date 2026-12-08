@@ -17,10 +17,6 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 : "${SOURCE_DATE_EPOCH:?SOURCE_DATE_EPOCH is required}"
 [[ "${FORCE:-0}" == 0 || "${FORCE:-0}" == 1 ]] || { echo 'FORCE must be 0 or 1' >&2; exit 1; }
 
-# Keep build scratch space in the build tree instead of the system /tmp.
-mkdir -p "${BOARD_DIR}/tmp"
-export TMPDIR="${BOARD_DIR}/tmp"
-
 mkdir -p "$(dirname "${BUILDROOT_PATCH_LOCK}")"
 exec 9>"${BUILDROOT_PATCH_LOCK%.patch}.build"
 flock 9
@@ -28,6 +24,9 @@ flock 9
   "${BUILDROOT_HASH}" "${BOARD_DIR}" "${BUILDROOT_SRC_DIR}" \
   "${BUILDROOT_PATCH_STAMP}" "${BUILDROOT_PATCH}"
 
+# Setup can recreate BOARD_DIR; put scratch space in the tree it leaves.
+mkdir -p "${BOARD_DIR}/tmp"
+export TMPDIR="${BOARD_DIR}/tmp"
 external_dir="${PWD}/br2-external"
 state=(python3 "${PWD}/scripts/state.py")
 state_dir="${BOARD_DIR}/stamp/orchestration"
