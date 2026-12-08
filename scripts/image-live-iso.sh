@@ -14,11 +14,11 @@ set -euo pipefail
 export SOURCE_DATE_EPOCH TZ=UTC
 export PATH="${HOST_DIR}/bin:${HOST_DIR}/sbin:${PATH}"
 
-# shellcheck source=scripts/image-lib.sh
-. "${BASH_SOURCE%/*}/image-lib.sh"
-init_puu_arch "${PUU_ARCH}"
-
 script_dir="${BASH_SOURCE%/*}"
+image_lib="${script_dir}/../br2-external/board/puu/image-lib.sh"
+# shellcheck source=br2-external/board/puu/image-lib.sh
+. "${image_lib}"
+init_puu_arch "${PUU_ARCH}"
 state_helper="${script_dir}/state.py"
 state="${BINARIES_DIR}/.image-live-iso.state"
 puu_version="${PUU_VERSION:-1}"
@@ -36,7 +36,7 @@ output_alias="${output_iso%.iso}-${puu_version}.iso"
 cmdline="puu.live SYSTEMD_SULOGIN_FORCE=1 root=live:LABEL=@ISO_VOLUME_ID@ puu.iso=@ISO_VOLUME_ID@ puu.boot-partuuid=@BOOT_PARTUUID@ ro rd.live.image rd.overlay systemd.gpt_auto=0${PUU_CMDLINE_EXTRA} quiet splash plymouth.ignore-serial-consoles plymouth.use-simpledrm vt.global_cursor_default=0 console=tty0"
 image_inputs=("${rootfs_squashfs}" "${oci_archive}" "${manifest}"
   "${kernel}" "${initrd}" "${osrel}" "${stub}" "${sdboot}"
-  "${BASH_SOURCE[0]}" "${script_dir}/image-lib.sh" "${script_dir}/image-live-iso.py")
+  "${BASH_SOURCE[0]}" "${image_lib}" "${script_dir}/image-live-iso.py")
 inputs=(--value "arch=${PUU_ARCH}" --value "epoch=${SOURCE_DATE_EPOCH}"
   --value "version=${puu_version}" --value "kernel_version=${kver}" --value "cmdline=${cmdline}"
   --path "${state_helper}")

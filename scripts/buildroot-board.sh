@@ -62,8 +62,8 @@ export TARGET_DIR="${BOARD_DIR}/target" BINARIES_DIR="${BOARD_DIR}/images"
 export HOST_DIR="${BOARD_DIR}/host" BR2_EXTERNAL_PUU_PATH="${external_dir}"
 export PUU_ARCH="${BOARD#puu_}"
 
-# shellcheck source=scripts/image-lib.sh
-. ./scripts/image-lib.sh
+# shellcheck source=br2-external/board/puu/image-lib.sh
+. ./br2-external/board/puu/image-lib.sh
 scratch=$(mktemp -d "${state_dir}/inputs.XXXXXX")
 trap 'rm -rf -- "${scratch}"' EXIT
 public_keys="${scratch}/public-keys"
