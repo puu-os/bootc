@@ -495,6 +495,8 @@ def snapshot(progress):
 def verify(progress):
     if fs.pending_identity():
         raise Pending("identity", "User account preparation is in progress.", True)
+    if fs.IDENTITY_FAILED_PATH.exists():
+        raise Pending("identity", "Account creation failed. Initial setup needs recovery.", True)
     enrollment = fs.read_enrollment()
     if enrollment is None:
         raise Pending("identity", "User account setup is not complete.", True)
