@@ -23,13 +23,15 @@ install -Dm644 "${BASH_SOURCE%/*}/splash.png" \
 # other packages and the overlay add their own definitions. Rebuild it from
 # the complete set.
 : "${STAGING_DIR:?STAGING_DIR must be set by Buildroot}"
-mime_tmp="$(mktemp -d)"
-mkdir -p "${mime_tmp}/packages"
-cp "${STAGING_DIR}/usr/share/mime/packages/"*.xml "${mime_tmp}/packages/"
-cp "${TARGET_DIR}/usr/share/mime/packages/"*.xml "${mime_tmp}/packages/"
-"${HOST_DIR}/bin/update-mime-database" "${mime_tmp}"
-install -m644 "${mime_tmp}/mime.cache" "${TARGET_DIR}/usr/share/mime/mime.cache"
-rm -rf "${mime_tmp}"
+(
+  mime_tmp=$(mktemp -d)
+  trap 'rm -rf -- "${mime_tmp}"' EXIT
+  mkdir -p "${mime_tmp}/packages"
+  cp "${STAGING_DIR}/usr/share/mime/packages/"*.xml "${mime_tmp}/packages/"
+  cp "${TARGET_DIR}/usr/share/mime/packages/"*.xml "${mime_tmp}/packages/"
+  "${HOST_DIR}/bin/update-mime-database" "${mime_tmp}"
+  install -m644 "${mime_tmp}/mime.cache" "${TARGET_DIR}/usr/share/mime/mime.cache"
+)
 
 puu_variant="${PUU_VARIANT:-gnome}"
 puu_version="${PUU_VERSION:-1}"
