@@ -1,5 +1,7 @@
 #%PAM-1.0
 
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 auth     include                   system-auth
 
 account  required                  pam_nologin.so

@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 [Unit]
 Description=Create GDM PulseAudio authentication cookie
 Before=gdm.service

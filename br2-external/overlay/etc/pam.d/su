@@ -1,5 +1,7 @@
 #%PAM-1.0
 
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 auth     sufficient                pam_rootok.so
 auth     include                   system-auth
 account  include                   system-auth

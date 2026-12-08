@@ -1,5 +1,7 @@
 #%PAM-1.0
 
+# SPDX-License-Identifier: GPL-2.0-or-later
+
 auth     requisite                 pam_nologin.so
 auth     required                  pam_succeed_if.so user = puu quiet
 auth     optional                  pam_gdm.so
