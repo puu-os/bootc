@@ -64,8 +64,10 @@ export PUU_ARCH="${BOARD#puu_}"
 
 # shellcheck source=scripts/image-lib.sh
 . ./scripts/image-lib.sh
-public_keys=$(mktemp -d "${state_dir}/public-keys.XXXXXX")
-trap 'rm -rf -- "${public_keys}"' EXIT
+scratch=$(mktemp -d "${state_dir}/inputs.XXXXXX")
+trap 'rm -rf -- "${scratch}"' EXIT
+public_keys="${scratch}/public-keys"
+mkdir "${public_keys}"
 prepare_signing_keys() {
   rm -f -- "${public_keys}"/*.pub
   if split_cosign_keys; then
@@ -88,7 +90,25 @@ case "${PUU_FLATPAK_PRESEED:-1}" in
   0) ;;
   *) echo 'PUU_FLATPAK_PRESEED must be 0 or 1' >&2; exit 1 ;;
 esac
-input_args=(key --exclude __pycache__ --exclude '*.pyc' --exclude dist
+
+# Keep working-tree edits to tracked files, but never copy untracked files.
+# Intersect with find's file list so rsync cannot follow a directory symlink
+# that replaced a tracked file's parent.
+prepare_overlay() {
+  local source="${external_dir}/overlay"
+  if [[ -L "${source}" ]]; then
+    echo 'refusing a symlinked rootfs overlay' >&2
+    return 1
+  fi
+  git -C "${source}" ls-files -z --cached --deduplicate -- . | LC_ALL=C sort -z > "${scratch}/tracked"
+  (cd "${source}" && find . \( -type f -o -type l \) -printf '%P\0') | LC_ALL=C sort -z > "${scratch}/present"
+  rm -rf -- "${scratch}/overlay"
+  mkdir "${scratch}/overlay"
+  LC_ALL=C comm -z -12 "${scratch}/tracked" "${scratch}/present" |
+    rsync -a --from0 --files-from=- "${source}/" "${scratch}/overlay/"
+}
+
+input_args=(key --exclude __pycache__ --exclude '*.pyc' --exclude dist --exclude br2-external/overlay
   --path Makefile --path br2-external --path sdk --path scripts --path buildroot.patch
   --value "source=${BUILDROOT_SRC_DIR}" --value "sdk=${SDK_INSTALL_DIR}"
   --value "board=${BOARD_DIR}" --value "epoch=${SOURCE_DATE_EPOCH}"
@@ -99,7 +119,9 @@ while IFS= read -r name; do
   esac
   input_args+=(--value "${name}=${!name}")
 done < <(compgen -e | LC_ALL=C sort | grep -E '^(PUU_|BR2_)')
-input_key=$("${state[@]}" "${input_args[@]}")
+prepare_overlay
+overlay_key=$(cd "${scratch}" && "${state[@]}" key --path overlay)
+input_key=$("${state[@]}" "${input_args[@]}" --value "overlay=${overlay_key}")
 configuration_key=$("${state[@]}" key --path "${BOARD_DIR}/.config")
 
 packages=(python3 "${PWD}/scripts/package-invalidate.py")
@@ -182,7 +204,7 @@ if [[ "${modules_changed}" == true ]]; then
   rm -rf -- "${BOARD_DIR}/target/usr/lib/modules"
 fi
 
-make "${make_args[@]}"
+make "${make_args[@]}" BR2_ROOTFS_OVERLAY="${scratch}/overlay"
 ./scripts/image-live-rootfs.sh
 ./scripts/image-sign.sh
 ./scripts/image-live-iso.sh
@@ -193,7 +215,9 @@ current_flatpak_key=disabled
 if [[ "${PUU_FLATPAK_PRESEED:-1}" == 1 ]]; then
   current_flatpak_key=$(./scripts/flatpak-seed.sh --key)
 fi
-current_input_key=$("${state[@]}" "${input_args[@]}")
+prepare_overlay
+current_overlay_key=$(cd "${scratch}" && "${state[@]}" key --path overlay)
+current_input_key=$("${state[@]}" "${input_args[@]}" --value "overlay=${current_overlay_key}")
 current_configuration_key=$("${state[@]}" key --path "${BOARD_DIR}/.config")
 if [[ "${flatpak_key}" != "${current_flatpak_key}" || "${key_identity}" != "${current_key_identity}" || \
     "${input_key}" != "${current_input_key}" || "${configuration_key}" != "${current_configuration_key}" ]]; then
