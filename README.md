@@ -1,133 +1,105 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 <!-- Copyright (C) Opinsys Oy 2026 -->
 
-# Puu OS bootc container
+# Puu OS
 
-Puu OS is a bootc container operating system. It provides the means to create
-your own images and the supply chain for OS updates using any standard OCI
-container repository.
+Puu OS uses [bootc](https://bootc.dev/) to install and update Linux from an
+OCI container registry. You can build an image with your own packages and
+configuration and publish it to your registry.
 
-**NOTE:** This is a pre-release project i.e., backwards compatibility breaking
-updates still happen commonly.
+The default image includes a [GNOME](https://www.gnome.org/) desktop and a
+[K3s](https://k3s.io/) cluster. [KubeAI](https://www.kubeai.org/) serves
+models to Open WebUI and OpenAI-compatible clients through LiteLLM. No model
+is enabled by default.
 
-## Development
+Puu OS is in development. Updates may break compatibility.
 
-    make help
+## Build
 
-`make list` lists board defconfigs from `configs/`. Kernel configurations
-live in `linux/`.
+On Linux, build an unsigned image for an x86-64 machine:
 
-The root filesystem overlay defaults to `overlay/`. Set `OVERLAY=<dir>` to
-select another Git-tracked overlay. Builds include working-tree edits to
-tracked files, but exclude untracked files.
+    make build BOARD=puu_amd64 PUU_COSIGN_KEYS=
 
-### SDK cache
+For ARM64, use `BOARD=puu_arm64` instead. `PUU_COSIGN_KEYS` must be set.
+Leave it empty for an unsigned build or set it to a colon-separated list of
+Cosign signing key paths. `PUU_TARGET_IMGREF` sets the target image reference,
+which defaults to `quay.io/puu/puu:gnome`.
 
-Board builds select the SDK automatically. Use `make sdk-x86_64` or
-`make sdk-aarch64` for one toolchain, or `make sdk` for both.
+The build writes the live ISO, the OCI archive `image.tar` and its metadata
+`image.manifest` to `build/<BOARD>/images/`. Signed builds also write the
+signed image to `image.signed/` and the public keys to `cosign/`.
 
-`SDK_CACHE_DIR` defaults to `~/.cache/buildroot-sdk`. Each `v1/<key>/` entry
-contains a relocatable `sdk.tar.gz`, its SHA-256 checksum and `manifest.json`.
-The key is the SHA-256 of the manifest. Builders lock each key and publish
-complete entries by rename. Only share the cache with trusted builders.
+To build both images in Docker, run:
 
-The manifest records the Buildroot release and source digest, resolved SDK
-configuration, recipe revision, `SOURCE_DATE_EPOCH`, `SDK_HOST_CFLAGS`
-(default `-O2`) and builder platform and tool versions. Set toolchain options
-in `sdk/*_defconfig`. The board, overlay, other architecture, workspace path
-and job count do not affect the key.
+    PUU_COSIGN_KEYS= ./scripts/container-build.sh
 
-For shared builds, pin the builder image and set `SDK_BUILDER_ID` to its
-digest. To check reproducibility, compare archive checksums from clean builds
-at the same path. Buildroot embeds the original SDK location.
+The container runs in the background. It copies each board's images to
+`build/` and keeps downloads, compiler cache and SDK archives in `puu-cache`.
 
-The build verifies the archive and relocates it to `$(OUTPUT_DIR)/sdk/<key>/`.
-Keep the cache outside `OUTPUT_DIR`. `make clean-sdk` removes only local SDKs
-and scratch files.
+## Boot
 
-`scripts/container-build.sh` stores the shared archives in `puu-cache` and
-forwards `SDK_BUILDER_ID`, `SDK_HOST_CFLAGS` and `SOURCE_DATE_EPOCH` when set.
+To write the existing ISO to a USB drive, replace `/dev/sdX` with the whole
+drive. This **overwrites its contents**. Boot the target machine from the
+USB drive when the command finishes.
 
-## Components
-
-Puu OS builds on top of the following open source projects:
-
-- [bootc](https://bootc.dev/)
-- [Buildroot](https://buildroot.net)
-- [composefs](https://www.cncf.io/projects/composefs/)
-- [GNOME](https://www.gnome.org)
-- [GStreamer](https://gstreamer.freedesktop.org)
-- [K3s](https://k3s.io/)
-- [KubeAI](https://www.kubeai.org)
-- [Linux](https://kernel.org)
-- [LiteLLM](https://www.litellm.ai)
-- [PipeWire](https://pipewire.org)
-- [Skopeo](https://skopeo.org)
-- [systemd](https://systemd.io)
-- [Unified Kernel Image
-  (UKI)](https://uapi-group.org/specifications/specs/unified_kernel_image/)
+    make burn BOARD=puu_amd64 DEVICE=/dev/sdX
 
 ## Services
 
-| Service    | URL                     |
-| ---------- | ------------------------|
-| LiteLLM UI | http://api.puu.local/ui |
-| OpenAI API | http://api.puu.local/v1 |
-| Open WebUI | http://puu.local/       |
-| Kubernetes | https://puu.local:6443  |
+For a host named `puu.local`, the service addresses are:
 
-Services URLs are still very much due to constant change.
+- Open WebUI: <http://puu.local/>
+- LiteLLM administration: <http://api.puu.local/ui>
+- OpenAI-compatible API: <http://api.puu.local/v1>
+- Kubernetes API: <https://puu.local:6443>
 
-## LiteLLM
-
-Store a master key in order to require credentials for every inference request and sign in to the LiteLLM UI (`admin`):
+To require credentials for inference requests and sign in to LiteLLM as
+`admin`, store a master key on the host:
 
 ```sh
-sudo systemd-creds encrypt --with-key=host - /etc/credstore.encrypted/litellm-master-key
+sudo systemd-creds encrypt --with-key=host - \
+  /etc/credstore.encrypted/litellm-master-key
 sudo systemctl restart puu-k3s-addons.service
 ```
 
-## Open WebUI
-
-Open WebUI hides its login form until an administrator password is stored.
-The first start with the password creates the administrator
-`admin@puu.local`; later changes to the password take place in Open WebUI:
+Open WebUI hides the login form until you set an administrator password:
 
 ```sh
 sudo systemd-creds encrypt --with-key=host - \
   /etc/credstore.encrypted/open-webui-admin-password
 sudo systemctl restart puu-k3s-addons.service
 ```
-## KubeAI models
 
-No model is enabled by default. On a supported NVIDIA system, opt in to
-Ternary Bonsai by applying the bundled manifest for the node's architecture:
+The first start with this password creates `admin@puu.local`. Change the
+password in Open WebUI after that.
+
+## Models
+
+On a supported NVIDIA system, choose `amd64` or `arm64` to match the node and
+apply the [Ternary Bonsai manifest](overlay/usr/share/puu/vllm/models):
 
 ```sh
-# Choose amd64 or arm64 to match the NVIDIA node.
 arch=amd64
 sudo kubectl --kubeconfig=/var/lib/rancher/k3s/k3s.yaml apply -f \
   "/usr/share/puu/vllm/models/$arch/ternary-bonsai-2-27b.yaml"
 ```
 
-In the LiteLLM Admin UI, add a model with public name
-`ternary-bonsai-2-27b`, provider model `openai/ternary-bonsai-2-27b`, and API
-base `http://kubeai.puu.svc.cluster.local/openai/v1`. KubeAI does not require
-an upstream key; use a placeholder such as `unused` in LiteLLM's API key
-field.
+In the LiteLLM admin UI, add a model with these settings:
 
-The model starts on the first inference request and scales back to zero
-after five idle minutes. The first request can take longer while the image
-and model weights download. To remove the model, delete its Kubernetes
-`Model` in the `puu` namespace and remove its LiteLLM mapping.
+- Public name: `ternary-bonsai-2-27b`
+- Provider model: `openai/ternary-bonsai-2-27b`
+- API base: `http://kubeai.puu.svc.cluster.local/openai/v1`
+- API key: `unused` (KubeAI does not require an upstream key)
+
+The first request starts the model and may take longer while KubeAI downloads
+the image and weights. KubeAI stops the model after five idle minutes. To
+remove it, delete the `Model` in the `puu` namespace and its LiteLLM mapping.
 
 ## QSFP networking
 
-On nodes with two QSFP ports, `puu-qsfp setup` creates the `puu-qsfp0`
-NetworkManager bridge with spanning tree and configures K3s to use the bridge
-address and interface. Use a different IPv4 address in the same subnet on each
-node. Configure this before joining the cluster; changing a running node's
-network can interrupt cluster traffic.
+On nodes with two QSFP ports, configure the network before joining the
+cluster. Changing it later can interrupt cluster traffic. Give each node a
+different IPv4 address in the same subnet.
 
 ```sh
 qsfp=/usr/libexec/puu/puu-qsfp
@@ -137,31 +109,60 @@ sudo "$qsfp" setup 172.30.0.1/24
 sudo systemctl restart k3s.service
 ```
 
-Once the peer is configured, run `"$qsfp" check 172.30.0.2`.
+`setup` detects the ports, creates the `puu-qsfp0` NetworkManager bridge with
+spanning tree enabled and tells K3s to use the bridge address and interface.
+Use `--ports port1,port2` to select the ports or `--mtu` to set the MTU on the
+bridge and both ports.
 
-`setup` auto-detects the ports. Use `--ports port1,port2` to choose them
-explicitly and `--mtu` to set the bridge and member MTU. `status` prints the
-address, ports, and carrier state. `wait` requires an IPv4 address and carrier
-and defaults to 120 seconds. `check` also pings any peer addresses given.
-
-To remove the bridge profiles and K3s override, run `sudo "$qsfp" rollback`
-and restart `k3s.service` to apply the change.
+`status` shows the address, ports and carrier state. `wait` waits for an IPv4
+address and carrier. Once the peer is ready, run `"$qsfp" check 172.30.0.2`
+to test connectivity. To remove the bridge profiles and K3s override, run
+`sudo "$qsfp" rollback` and restart `k3s.service`.
 
 ## Toolbx
 
-The default Fedora Toolbx image is outside the Puu image policy and its pull
-is rejected. Use `toolbox create --image` with a Toolbx-compatible image from
-the configured Puu namespace (`quay.io/puu` by default). Signed Puu builds
-also require a trusted image signature.
+The image policy rejects the default Fedora Toolbx image. Instead, use
+`toolbox create --image` with a compatible image from the configured Puu
+namespace (`quay.io/puu` by default). Signed builds also require a trusted
+image signature.
+
+## Configuration
+
+`make list` shows the boards in [configs](configs). The [linux](linux)
+directory holds their kernel configurations. [Buildroot](https://buildroot.org/)
+packages and board files live in [br2-external](br2-external).
+
+Set `OVERLAY=<dir>` to replace the default [root filesystem overlay](overlay).
+The build includes working tree changes to tracked files. Add new files to
+Git before building or they will be left out.
+
+## SDK cache
+
+Each board selects its [toolchain](sdk) automatically. To build one ahead of
+time, run `make sdk-x86_64` or `make sdk-aarch64`. `make sdk` builds both.
+
+The build checks the archive's SHA-256 digest before installing the SDK in
+`build/sdk/`. `make clean-sdk` removes local copies but keeps the archives in
+`~/.cache/buildroot-sdk`. To share them, set `SDK_CACHE_DIR` to a directory
+outside `OUTPUT_DIR` that only trusted builders can write to.
+
+The cache key is the SHA-256 digest of `manifest.json`. The
+[manifest](scripts/sdk-state.py) records the Buildroot source, toolchain
+configuration, recipe revision, host platform and tools, `SDK_HOST_CFLAGS`
+(default `-O2`), `SOURCE_DATE_EPOCH` and `SDK_BUILDER_ID`. Changing the
+overlay or job count leaves the key intact.
+
+For builds on multiple hosts, pin the builder image and set `SDK_BUILDER_ID`
+to its digest. To check reproducibility, compare archive checksums from clean
+builds at the same path. Buildroot embeds the original SDK location.
 
 ## License
 
-Puu OS bootc container is licensed under the GNU General Public License 2.0 or a
-later version. Refer to [`LICENSE`](LICENSE) for details.
+Puu OS is licensed under the [GNU General Public License](LICENSE), version 2
+or later. The [splash screen](br2-external/board/puu/splash.png) is licensed
+under [Creative Commons Attribution-ShareAlike 4.0 International][cc]. The
+logo uses [IBM Plex Mono](https://github.com/IBM/plex), licensed under the
+[SIL Open Font License 1.1][ofl].
 
-Artwork in [`br2-external/board/puu/splash.png`](br2-external/board/puu/splash.png) is licensed under the
-[Creative Commons Attribution-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-sa/4.0/).
-
-The Puu OS logo uses [IBM Plex Mono](https://github.com/IBM/plex), which
-is licensed under the
-[SIL Open Font License 1.1](https://openfontlicense.org/open-font-license-official-text/).
+[cc]: https://creativecommons.org/licenses/by-sa/4.0/
+[ofl]: https://openfontlicense.org/open-font-license-official-text/
