@@ -95,7 +95,7 @@ esac
 # Intersect with find's file list so rsync cannot follow a directory symlink
 # that replaced a tracked file's parent.
 prepare_overlay() {
-  local source="${external_dir}/overlay"
+  local source="${PUU_OVERLAY_DIR:?PUU_OVERLAY_DIR is required}"
   if [[ -L "${source}" ]]; then
     echo 'refusing a symlinked rootfs overlay' >&2
     return 1
@@ -108,7 +108,7 @@ prepare_overlay() {
     rsync -a --from0 --files-from=- "${source}/" "${scratch}/overlay/"
 }
 
-input_args=(key --exclude __pycache__ --exclude '*.pyc' --exclude dist --exclude br2-external/overlay
+input_args=(key --exclude __pycache__ --exclude '*.pyc' --exclude dist
   --path Makefile --path br2-external --path sdk --path scripts --path buildroot.patch
   --value "source=${BUILDROOT_SRC_DIR}" --value "sdk=${SDK_INSTALL_DIR}"
   --value "board=${BOARD_DIR}" --value "epoch=${SOURCE_DATE_EPOCH}"
@@ -205,7 +205,7 @@ if [[ "${modules_changed}" == true ]]; then
 fi
 
 make "${make_args[@]}" BR2_ROOTFS_OVERLAY="${scratch}/overlay"
-./scripts/image-live-rootfs.sh
+PUU_OVERLAY_DIR="${scratch}/overlay" ./scripts/image-live-rootfs.sh
 ./scripts/image-sign.sh
 ./scripts/image-live-iso.sh
 

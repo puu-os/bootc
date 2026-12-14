@@ -10,6 +10,11 @@ PUU_VARIANT           ?= gnome
 SOURCE_DATE_EPOCH     ?= 1735689600
 
 OUTPUT_DIR            ?= build
+OVERLAY               ?= overlay
+PUU_OVERLAY_DIR       := $(abspath $(OVERLAY))
+ifeq ($(wildcard $(PUU_OVERLAY_DIR)/.),)
+$(error OVERLAY=$(OVERLAY) is not a directory)
+endif
 BOARD_DIR             := $(abspath $(OUTPUT_DIR)/$(BOARD))
 CACHE_DIR             := $(HOME)/.cache/puu
 DOWNLOAD_DIR          := $(CACHE_DIR)/download
@@ -72,6 +77,7 @@ endif
 export BOARD BOARD_DIR BUILDROOT_SRC_DIR BUILDROOT_JOBS BUILDROOT_DL_DIR
 export BUILDROOT_PATCH_LOCK BUILDROOT_TARBALL BUILDROOT_HASH BUILDROOT_PATCH_STAMP BUILDROOT_PATCH
 export SDK_INSTALL_DIR SDK_INSTALL_STAMP CCACHE_DIR PUU_VERSION PUU_VARIANT SOURCE_DATE_EPOCH
+export PUU_OVERLAY_DIR
 
 .PHONY: default help list download sdk clean-sdk configure build flatpak-update burn clean lint release publish
 
