@@ -21,6 +21,30 @@ The root filesystem overlay defaults to `overlay/`. Set `OVERLAY=<dir>` to
 select another Git-tracked overlay. Builds include working-tree edits to
 tracked files, but exclude untracked files.
 
+### SDK cache
+
+Board builds select the SDK automatically. Use `make sdk-x86_64` or
+`make sdk-aarch64` for one toolchain, or `make sdk` for both.
+
+`SDK_CACHE_DIR` defaults to `~/.cache/buildroot-sdk`. Each `v1/<key>/` entry
+contains a relocatable `sdk.tar.gz`, its SHA-256 checksum and `manifest.json`.
+The key is the SHA-256 of the manifest. Builders lock each key and publish
+complete entries by rename. Only share the cache with trusted builders.
+
+The manifest records the Buildroot release and source digest, resolved SDK
+configuration, recipe revision, `SOURCE_DATE_EPOCH`, `SDK_HOST_CFLAGS`
+(default `-O2`) and builder platform and tool versions. Set toolchain options
+in `sdk/*_defconfig`. The board, overlay, other architecture, workspace path
+and job count do not affect the key.
+
+For shared builds, pin the builder image and set `SDK_BUILDER_ID` to its
+digest. To check reproducibility, compare archive checksums from clean builds
+at the same path. Buildroot embeds the original SDK location.
+
+The build verifies the archive and relocates it to `$(OUTPUT_DIR)/sdk/<key>/`.
+Keep the cache outside `OUTPUT_DIR`. `make clean-sdk` removes only local SDKs
+and scratch files.
+
 ## Components
 
 Puu OS builds on top of the following open source projects:

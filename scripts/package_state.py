@@ -529,7 +529,7 @@ def collect(root: Path, board: Path, source: Path, make_args: list[str]) -> dict
         "toolchain", "support", "system", "package/Makefile.in",
     )]
     common.extend(sorted((source / "package").glob("pkg-*.mk")))
-    common.extend([root.parent / "sdk", root / "Config.in", root / "external.desc"])
+    common.extend([root / "Config.in", root / "external.desc"])
     infrastructure = normalize({
         "files": [content(path) for path in common],
         "globals": {name: value for name, value in globals_data.items()
