@@ -45,6 +45,9 @@ The build verifies the archive and relocates it to `$(OUTPUT_DIR)/sdk/<key>/`.
 Keep the cache outside `OUTPUT_DIR`. `make clean-sdk` removes only local SDKs
 and scratch files.
 
+`scripts/container-build.sh` stores the shared archives in `puu-cache` and
+forwards `SDK_BUILDER_ID`, `SDK_HOST_CFLAGS` and `SOURCE_DATE_EPOCH` when set.
+
 ## Components
 
 Puu OS builds on top of the following open source projects:

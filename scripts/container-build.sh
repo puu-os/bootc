@@ -33,6 +33,11 @@ run_args=(--env OUTPUT_DIR=/build)
 for var in $(compgen -v PUU_); do
   run_args+=(--env "${var}")
 done
+for var in SDK_BUILDER_ID SDK_HOST_CFLAGS SOURCE_DATE_EPOCH; do
+  if [[ -v "$var" ]]; then
+    run_args+=(--env "$var")
+  fi
+done
 if [ -n "${PUU_COSIGN_KEYS}" ]; then
   IFS=: read -r -a cosign_keys <<< "${PUU_COSIGN_KEYS}"
   for key in "${cosign_keys[@]}"; do
