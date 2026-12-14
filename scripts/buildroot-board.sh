@@ -44,9 +44,11 @@ configure_args=(key --path "br2-external/configs/${BOARD}_defconfig"
   --path "${SDK_INSTALL_STAMP}" --path scripts/buildroot-board.sh
   --value "source=${BUILDROOT_SRC_DIR}" --value "sdk=${SDK_INSTALL_DIR}"
   --value "board=${BOARD_DIR}" --value "epoch=${SOURCE_DATE_EPOCH}")
-while IFS= read -r -d '' path; do
-  configure_args+=(--path "${path}")
-done < <(find br2-external/package -name Config.in \( -type f -o -type l \) -print0 | sort -z)
+shopt -s globstar nullglob
+for path in br2-external/package/**/Config.in; do
+  [[ -f "${path}" || -L "${path}" ]] && configure_args+=(--path "${path}")
+done
+shopt -u globstar nullglob
 configure_key=$("${state[@]}" "${configure_args[@]}")
 if [[ "${command}" == configure ]] || ! "${state[@]}" check "${state_dir}/configure.json" \
     --key "${configure_key}" --path "${BOARD_DIR}/.config"; then
@@ -113,12 +115,14 @@ input_args=(key --exclude __pycache__ --exclude '*.pyc' --exclude dist
   --value "source=${BUILDROOT_SRC_DIR}" --value "sdk=${SDK_INSTALL_DIR}"
   --value "board=${BOARD_DIR}" --value "epoch=${SOURCE_DATE_EPOCH}"
   --value "keys=${key_identity}" --value "flatpaks=${flatpak_key}")
+env_names=$(compgen -e | LC_ALL=C sort)
 while IFS= read -r name; do
+  [[ "${name}" =~ ^(PUU_|BR2_) ]] || continue
   case "${name}" in
     PUU_COSIGN_KEYS|*PASSWORD*|*TOKEN*|*SECRET*) continue ;;
   esac
   input_args+=(--value "${name}=${!name}")
-done < <(compgen -e | LC_ALL=C sort | grep -E '^(PUU_|BR2_)')
+done <<< "${env_names}"
 prepare_overlay
 overlay_key=$(cd "${scratch}" && "${state[@]}" key --path overlay)
 input_key=$("${state[@]}" "${input_args[@]}" --value "overlay=${overlay_key}")
