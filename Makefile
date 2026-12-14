@@ -42,16 +42,16 @@ SDK_BUILD_DIR         := $(SDK_BUILD_ROOT)/$(SDK_STAMP_KEY)
 SDK_INSTALL_ROOT      := $(SDK_CACHE_DIR)/$(SDK_STAMP_KEY)
 SDK_LOCK              := $(SDK_CACHE_DIR)/.locks/$(SDK_STAMP_KEY)
 SDK_ARCHS             := $(patsubst sdk/%_defconfig,%,$(wildcard sdk/*_defconfig))
-BOARDS                := $(patsubst br2-external/configs/%_defconfig,%,$(wildcard br2-external/configs/*_defconfig))
+BOARDS                := $(patsubst configs/%_defconfig,%,$(wildcard configs/*_defconfig))
 
 ifdef BOARD
-ifeq ($(wildcard br2-external/configs/$(BOARD)_defconfig),)
+ifeq ($(wildcard configs/$(BOARD)_defconfig),)
 $(error unknown BOARD=$(BOARD); see `make list`)
 endif
-SDK_ARCH := $(shell awk -F= '/^BR2_(x86_64|aarch64)=y$$/ { sub(/^BR2_/, "", $$1); print $$1; exit }' \
-	br2-external/configs/$(BOARD)_defconfig)
+SDK_ARCH := $(strip $(if $(filter BR2_x86_64=y,$(file < configs/$(BOARD)_defconfig)),x86_64,\
+	$(if $(filter BR2_aarch64=y BR2_TOOLCHAIN_EXTERNAL_CUSTOM_PREFIX="aarch64-%,$(file < configs/$(BOARD)_defconfig)),aarch64)))
 ifeq ($(SDK_ARCH),)
-$(error br2-external/configs/$(BOARD)_defconfig must select BR2_x86_64 or BR2_aarch64)
+$(error configs/$(BOARD)_defconfig must select BR2_x86_64 or BR2_aarch64)
 endif
 PUU_ARCH := $(if $(filter x86_64,$(SDK_ARCH)),amd64,arm64)
 else
