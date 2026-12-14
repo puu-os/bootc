@@ -56,4 +56,4 @@ awk '
     invalid = 1
   }
   END { if (invalid) exit 1 }
-' br2-external/overlay/usr/share/puu/k3s/manifests/*.yaml
+' overlay/usr/share/puu/k3s/manifests/*.yaml

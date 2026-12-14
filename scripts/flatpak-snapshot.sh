@@ -36,7 +36,7 @@ flatpak_snapshot_init() {
   snapshot_project="${repo_root}"
   snapshot_external="${external_dir}"
   snapshot_state_tool="${repo_root}/scripts/state.py"
-  snapshot_source="${PUU_FLATPAK_SOURCE_DIR:-${external_dir}/overlay}"
+  snapshot_source="${PUU_FLATPAK_SOURCE_DIR:-${PUU_OVERLAY_DIR:-${repo_root}/overlay}}"
   [ -d "${snapshot_source}" ] || flatpak_snapshot_error "missing Flatpak source: ${snapshot_source}"
   snapshot_source=$(cd "${snapshot_source}" && pwd)
   manifest="${snapshot_source}/usr/share/puu/flatpaks.list"

@@ -24,7 +24,7 @@ state="${BINARIES_DIR}/.image-live-rootfs.state"
 rootfs="${BINARIES_DIR}/rootfs.squashfs"
 oci_source="${BINARIES_DIR}/rootfs-oci-latest-${PUU_ARCH}-linux.oci-image.tar"
 output="${BINARIES_DIR}/rootfs-live.squashfs"
-machine_src="${BR2_EXTERNAL_PUU_PATH}/overlay/usr/share/puu/live/machine.yaml"
+machine_src="${PUU_OVERLAY_DIR:-${script_dir}/../overlay}/usr/share/puu/live/machine.yaml"
 oci_digest=$(oci_archive_digest "${oci_source}")
 
 flatpak_key=""

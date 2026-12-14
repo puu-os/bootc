@@ -14,6 +14,10 @@ updates still happen commonly.
 
     make help
 
+The root filesystem overlay defaults to `overlay/`. Set `OVERLAY=<dir>` to
+select another Git-tracked overlay. Builds include working-tree edits to
+tracked files, but exclude untracked files.
+
 ## Components
 
 Puu OS builds on top of the following open source projects:
