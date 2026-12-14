@@ -14,6 +14,9 @@ updates still happen commonly.
 
     make help
 
+`make list` lists board defconfigs from `configs/`. Kernel configurations
+live in `linux/`.
+
 The root filesystem overlay defaults to `overlay/`. Set `OVERLAY=<dir>` to
 select another Git-tracked overlay. Builds include working-tree edits to
 tracked files, but exclude untracked files.

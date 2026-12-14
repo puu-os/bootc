@@ -299,7 +299,7 @@ def _content(path):
         os.close(previous)
 
 
-def _input_path(value, root, board, source, *, board_relative=False):
+def _input_path(value, root, board, source, *, board_relative=False, trees=()):
     path = Path(value)
     if not path.is_absolute():
         base = board if board_relative and (board / path).exists() else source
@@ -309,7 +309,7 @@ def _input_path(value, root, board, source, *, board_relative=False):
     resolved = path.resolve()
     if resolved.is_relative_to(board) and not resolved.is_relative_to(source):
         raise ValueError(f"configured data input points into build output: {path}")
-    if not (resolved.is_relative_to(root) or resolved.is_relative_to(source)):
+    if not any(resolved.is_relative_to(tree) for tree in (root, source, *trees)):
         raise ValueError(f"unclassified package input outside external/Buildroot trees: {path}")
     if not path.exists():
         raise FileNotFoundError(f"missing configured package input: {path}")
@@ -365,14 +365,15 @@ def _make_arguments(make_args, root, board, source):
         else:
             raise ValueError(f"unsupported metadata make argument: {arg!r}")
         index += 1
-    for name, expected in (("O", board), ("BR2_EXTERNAL", root)):
+    for name, expected in (("O", board), ("BR2_EXTERNAL", root),
+                           ("PUU_LINUX_DIR", root.parent / "linux")):
         if name in assignments and Path(assignments[name]).resolve() != expected:
             raise ValueError(f"make {name} does not match collector input")
     # Keep job/cache/location options out of infrastructure. All unclassified
     # command-line overrides fail closed by changing the infrastructure identity.
     overrides = {name: value for name, value in assignments.items()
                  if name not in {"O", "BR2_EXTERNAL", "BR2_CCACHE_DIR", "BR2_DL_DIR",
-                                 "PUU_VERSION", "PUU_VARIANT"}}
+                                 "PUU_VERSION", "PUU_VARIANT", "PUU_LINUX_DIR"}}
     return [*make_args, "-C", str(source), f"O={board}", f"BR2_EXTERNAL={root}"], overrides
 
 
@@ -383,6 +384,7 @@ def collect(root: Path, board: Path, source: Path, make_args: list[str]) -> dict
     make invocations. Callers own comparison, locking, journaling and deletion.
     """
     root, board, source = (path.resolve(strict=True) for path in (root, board, source))
+    linux = root.parent / "linux"
     config = _read_config(board / ".config")
     if config.get("BR2_PER_PACKAGE_DIRECTORIES") != "y":
         raise ValueError("safe invalidation requires BR2_PER_PACKAGE_DIRECTORIES=y")
@@ -480,7 +482,7 @@ def collect(root: Path, board: Path, source: Path, make_args: list[str]) -> dict
         expanded = data["expanded"]
         for field in _DATA_FIELDS:
             for value in expanded.get(field, "").split():
-                inputs.append(content(_input_path(value, root, board, source)))
+                inputs.append(content(_input_path(value, root, board, source, trees=(linux,))))
         local_source = expanded.get("OVERRIDE_SRCDIR", "")
         if not local_source and expanded.get("SITE_METHOD") == "local":
             local_source = expanded.get("SITE", "")
@@ -498,7 +500,7 @@ def collect(root: Path, board: Path, source: Path, make_args: list[str]) -> dict
                     and symbol.endswith(("_PATH", "_VERSION")))
         }
         if name == "linux":
-            inputs.append(content(root / "linux"))
+            inputs.append(content(linux))
             package_config.update({symbol: value for symbol, value in config.items()
                                    if symbol.startswith("BR2_LINUX_KERNEL")})
         identity_inputs[name] = normalize({

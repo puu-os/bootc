@@ -36,10 +36,12 @@ make_args=(
   O="${BOARD_DIR}" BR2_EXTERNAL="${external_dir}" BR2_CCACHE_DIR="${CCACHE_DIR}"
   BR2_DL_DIR="${BUILDROOT_DL_DIR}" SDK_INSTALL_DIR="${SDK_INSTALL_DIR}"
   PUU_VERSION="${PUU_VERSION}" PUU_VARIANT="${PUU_VARIANT}"
+  PUU_LINUX_DIR="${PWD}/linux"
   SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH}" BR2_CCACHE=y
 )
 
-configure_args=(key --path "br2-external/configs/${BOARD}_defconfig"
+defconfig="${PWD}/configs/${BOARD}_defconfig"
+configure_args=(key --path "${defconfig}"
   --path br2-external/Config.in --path br2-external/external.desc --path "${BUILDROOT_PATCH_STAMP}"
   --path "${SDK_INSTALL_STAMP}" --path scripts/buildroot-board.sh
   --value "source=${BUILDROOT_SRC_DIR}" --value "sdk=${SDK_INSTALL_DIR}"
@@ -54,7 +56,7 @@ if [[ "${command}" == configure ]] || ! "${state[@]}" check "${state_dir}/config
     --key "${configure_key}" --path "${BOARD_DIR}/.config"; then
   echo "${BOARD}: applying configuration"
   rm -f "${state_dir}/build.json"
-  make "${make_args[@]}" "${BOARD}_defconfig"
+  make "${make_args[@]}" defconfig BR2_DEFCONFIG="${defconfig}"
   make "${make_args[@]}" syncconfig
   "${state[@]}" save "${state_dir}/configure.json" --key "${configure_key}" --path "${BOARD_DIR}/.config"
 fi
@@ -112,6 +114,7 @@ prepare_overlay() {
 
 input_args=(key --exclude __pycache__ --exclude '*.pyc' --exclude dist
   --path Makefile --path br2-external --path sdk --path scripts --path buildroot.patch
+  --path configs --path linux
   --value "source=${BUILDROOT_SRC_DIR}" --value "sdk=${SDK_INSTALL_DIR}"
   --value "board=${BOARD_DIR}" --value "epoch=${SOURCE_DATE_EPOCH}"
   --value "keys=${key_identity}" --value "flatpaks=${flatpak_key}")
@@ -167,17 +170,18 @@ fi
 rm -f "${state_dir}/build.json"
 "${packages[@]}" assemble --board "${BOARD_DIR}"
 
-linux_version=$(awk -F '"' '/^BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="/ { print $2; exit }' "br2-external/configs/${BOARD}_defconfig")
+linux_version=$(awk -F '"' '/^BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="/ { print $2; exit }' "${defconfig}")
 [[ -n "${linux_version}" ]] || { echo 'missing kernel version in board defconfig' >&2; exit 1; }
 linux_dir="${BOARD_DIR}/build/linux-${linux_version}"
 linux_changed=false
 linux_built=
-kernel_key=$("${state[@]}" key --path "br2-external/linux/${PUU_ARCH}_efi_defconfig")
+kernel_config="linux/${PUU_ARCH}_efi_defconfig"
+kernel_key=$("${state[@]}" key --path "${kernel_config}")
 if [[ -f "${state_dir}/linux.key" ]]; then
   IFS= read -r previous_kernel < "${state_dir}/linux.key"
   [[ "${kernel_key}" == "${previous_kernel}" ]] || linux_changed=true
 fi
-if [[ "${linux_changed}" == true || ! -d "${linux_dir}" || ! -f "${linux_dir}/.stamp_configured" || ! -d "${BOARD_DIR}/per-package/linux" || "br2-external/linux/${PUU_ARCH}_efi_defconfig" -nt "${linux_dir}/.stamp_configured" ]]; then
+if [[ "${linux_changed}" == true || ! -d "${linux_dir}" || ! -f "${linux_dir}/.stamp_configured" || ! -d "${BOARD_DIR}/per-package/linux" || "${kernel_config}" -nt "${linux_dir}/.stamp_configured" ]]; then
   linux_changed=true
   if [[ -d "${linux_dir}" || -d "${BOARD_DIR}/per-package/linux" ]]; then
     make "${make_args[@]}" linux-dirclean
