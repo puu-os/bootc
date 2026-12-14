@@ -3,80 +3,98 @@
 # Copyright (C) Opinsys Oy 2026
 
 set -euo pipefail
+umask 022
 
-if (($# != 9)); then
-  echo "usage: $0 <arch> <defconfig> <tarball> <hash> <sdk_build_dir> <sdk_install_root> <sdk_lock> <dl_dir> <epoch>" >&2
+# Only the resolved installation path goes to the caller's stdout.
+exec 3>&1 >&2
+arch=${1:?expected SDK architecture}
+: "${SDK_DIR:?}" "${SDK_CACHE_DIR:?}" "${BUILDROOT_HASH:?}"
+if [[ ! "$arch" =~ ^[a-zA-Z0-9_]+$ || ! "$BUILDROOT_HASH" =~ ^[0-9a-f]{64}$ ||
+      ! "$SOURCE_DATE_EPOCH" =~ ^[0-9]+$ || ! "$BUILDROOT_JOBS" =~ ^[0-9]+$ ]]; then
+  echo 'error: invalid SDK architecture, Buildroot digest, epoch or job count'
   exit 1
 fi
+printf '%s  %s\n' "$BUILDROOT_HASH" "$BUILDROOT_TARBALL" | sha256sum --check --quiet
 
-arch=$1
-defconfig=$2
-tarball=$3
-hash=$4
-sdk_build_dir=$5
-sdk_install_root=$6
-sdk_lock=$7
-dl_dir=$8
-epoch=$9
+work="$SDK_DIR/.work/$BUILDROOT_HASH/$arch"
+src="$work/src"
+cache=$(realpath -m "$SDK_CACHE_DIR")
+mkdir -p "$work/home" "$work/tmp"
+exec 8>"$work/lock"
+flock 8
 
-# Keep build scratch space in the build tree instead of the system /tmp.
-mkdir -p "${sdk_build_dir}/tmp"
-export TMPDIR="${sdk_build_dir}/tmp"
+# Reuse the pristine source and Kconfig host tools, never a partial SDK build.
+if [[ ! -d "$src" ]]; then
+  rm -rf "$work/unpack"
+  mkdir "$work/unpack"
+  tar -xf "$BUILDROOT_TARBALL" --strip-components=1 -C "$work/unpack"
+  mv "$work/unpack" "$src"
+fi
+cp "sdk/${arch}_defconfig" "$work/defconfig"
 
-mkdir -p "$(dirname "$sdk_lock")"
-exec 9>"$sdk_lock"
+# Do not inherit the parent's MAKEFLAGS, host flags, external tree or Git ID.
+builder=(env -i PATH=/usr/bin:/bin LC_ALL=C TZ=UTC HOME="$work/home" TMPDIR="$work/tmp")
+for var in http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY; do
+  if [[ -v "$var" ]]; then
+    builder+=("$var=${!var}")
+  fi
+done
+sdk_make=(
+  "${builder[@]}" HOST_CFLAGS="$SDK_HOST_CFLAGS" GIT_CEILING_DIRECTORIES="$work"
+  make -C "$src" BR2_LOCALVERSION= BR2_EXTERNAL= BR2_SDK_PREFIX=sdk
+  BR2_DL_DIR="$BUILDROOT_DL_DIR" BR2_CCACHE_DIR="$CCACHE_DIR"
+  BR2_JLEVEL="$BUILDROOT_JOBS" SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH"
+)
+"${sdk_make[@]}" -s O="$work/config" defconfig BR2_DEFCONFIG="$work/defconfig"
+manifest="$work/manifest.json"
+key=$("${builder[@]}" BUILDROOT_VERSION="$BUILDROOT_VERSION" BUILDROOT_HASH="$BUILDROOT_HASH" \
+  SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" SDK_HOST_CFLAGS="$SDK_HOST_CFLAGS" \
+  SDK_BUILDER_ID="$SDK_BUILDER_ID" python3 scripts/sdk-state.py "$arch" "$work/config/.config" "$manifest")
+
+entry="$cache/v1/$key"
+dest="$SDK_DIR/$key"
+mkdir -p "$cache/locks" "$cache/v1"
+exec 9>"$cache/locks/$key.lock"
 flock 9
 
-install_stamp="${sdk_install_root}/.stamp/${arch}/install"
-if [[ -e "$install_stamp" && -d "${sdk_install_root}/${arch}/${arch}-puu-linux-gnu_sdk-buildroot" ]]; then
-  exit 0
+if [[ ! -d "$entry" ]]; then
+  echo "SDK $arch: building $key"
+  rm -rf "$work/build"
+  "${sdk_make[@]}" -s O="$work/build" defconfig BR2_DEFCONFIG="$work/defconfig"
+  cmp "$work/config/.config" "$work/build/.config"
+  # Normalize just the SDK tarball, not package downloads or extraction.
+  "${sdk_make[@]}" O="$work/build" \
+    --eval="sdk: private export TAR_OPTIONS = --sort=name --mtime=@$SOURCE_DATE_EPOCH" sdk
+
+  stage=$(mktemp -d "$cache/v1/.$key.XXXXXXXX")
+  trap 'rm -rf "$stage"' EXIT
+  cp "$manifest" "$stage/manifest.json"
+  cp "$work/build/images/sdk.tar.gz" "$stage/"
+  (cd "$stage" && sha256sum sdk.tar.gz > sdk.tar.gz.sha256)
+  mv -T "$stage" "$entry"
+  trap - EXIT
+  rm -rf "$work/build"
 fi
 
-echo "$hash  $tarball" | sha256sum --status -c -
-
-src_dir="${sdk_build_dir}/src/buildroot"
-unpack_stamp="${sdk_build_dir}/.stamp/unpack"
-if [[ ! -e "$unpack_stamp" ]]; then
-  rm -rf "$src_dir"
-  mkdir -p "$src_dir"
-  tar -xf "$tarball" --strip-components=1 -C "$src_dir"
-  mkdir -p "$(dirname "$unpack_stamp")"
-  touch "$unpack_stamp"
-fi
-
-build_dir="${sdk_build_dir}/build/${arch}"
-mkdir -p "$build_dir"
-
-make_args=(
-  -C "$src_dir" O="$build_dir"
-  BR2_DL_DIR="$dl_dir"
-  BR2_CCACHE_DIR="${CCACHE_DIR:-${HOME}/.cache/puu/ccache}"
-  SOURCE_DATE_EPOCH="$epoch"
-)
-
-make "${make_args[@]}" defconfig DEFCONFIG="$(realpath "$defconfig")"
-make "${make_args[@]}" sdk
-
-shopt -s nullglob
-tarballs=("$build_dir/images/"*_sdk-buildroot.tar.gz)
-if ((${#tarballs[@]} == 0)); then
-  echo "error: no SDK tarball found in $build_dir/images" >&2
+cmp "$manifest" "$entry/manifest.json"
+checksum=$(cd "$entry" && sha256sum sdk.tar.gz)
+if [[ "$checksum" != "$(<"$entry/sdk.tar.gz.sha256")" ]]; then
+  echo "error: SDK checksum mismatch in $entry"
   exit 1
 fi
-sdk_archive="${tarballs[0]}"
-topdir="$(basename "$sdk_archive" .tar.gz)"
-
-dest_dir="${sdk_install_root}/${arch}"
-rm -rf "$dest_dir"
-mkdir -p "$dest_dir"
-tar -xzf "$sdk_archive" -C "$dest_dir"
-
-relocate_script="${dest_dir}/${topdir}/relocate-sdk.sh"
-if [[ ! -x "$relocate_script" ]]; then
-  echo "error: relocate-sdk.sh not found or not executable in $dest_dir/$topdir" >&2
-  exit 1
+digest=${checksum%% *}
+if [[ ! -f "$dest/.archive-sha256" || $(<"$dest/.archive-sha256") != "$digest" ||
+      ! -x "$dest/relocate-sdk.sh" || ! -f "$dest/share/buildroot/sdk-location" ||
+      $(<"$dest/share/buildroot/sdk-location") != "$dest" ]]; then
+  stage=$(mktemp -d "$SDK_DIR/.$key.XXXXXXXX")
+  trap 'rm -rf "$stage"' EXIT
+  tar -xzf "$entry/sdk.tar.gz" --strip-components=1 -C "$stage"
+  # Buildroot's relocation script does not enable errexit itself.
+  sh -e "$stage/relocate-sdk.sh" "$dest"
+  [[ $(<"$stage/share/buildroot/sdk-location") == "$dest" ]]
+  echo "$digest" > "$stage/.archive-sha256"
+  rm -rf "$dest"
+  mv -T "$stage" "$dest"
+  trap - EXIT
 fi
-"$relocate_script"
-
-mkdir -p "$(dirname "$install_stamp")"
-touch "$install_stamp"
+printf '%s\n' "$dest" >&3

@@ -33,14 +33,10 @@ BUILDROOT_SRC_DIR     := $(BOARD_DIR)/src/$(BUILDROOT_HASH)/buildroot-$(BUILDROO
 BUILDROOT_PATCH_LOCK  := $(abspath $(OUTPUT_DIR))/.locks/$(BOARD).patch
 BUILDROOT_PATCH_STAMP := $(STAMP_DIR)/$(BUILDROOT_VERSION)/$(BUILDROOT_HASH)/$(BUILDROOT_PATCH_KEY)/patch
 
-SDK_DIR               := $(CACHE_DIR)/sdk
-SDK_CACHE_DIR         := $(SDK_DIR)/$(BUILDROOT_VERSION)
-SDK_CONFIG_HASH       := $(shell sha256sum $(sort $(wildcard sdk/*_defconfig)) | sha256sum | cut -d' ' -f1)
-SDK_STAMP_KEY         := $(shell printf '%s\n' '$(notdir $(BUILDROOT_TARBALL))' '$(BUILDROOT_HASH)' '$(SOURCE_DATE_EPOCH)' '$(SDK_CONFIG_HASH)' | sha256sum | cut -d' ' -f1)
-SDK_BUILD_ROOT        := $(abspath $(OUTPUT_DIR))/sdk/$(BUILDROOT_VERSION)
-SDK_BUILD_DIR         := $(SDK_BUILD_ROOT)/$(SDK_STAMP_KEY)
-SDK_INSTALL_ROOT      := $(SDK_CACHE_DIR)/$(SDK_STAMP_KEY)
-SDK_LOCK              := $(SDK_CACHE_DIR)/.locks/$(SDK_STAMP_KEY)
+SDK_CACHE_DIR         ?= $(HOME)/.cache/buildroot-sdk
+SDK_HOST_CFLAGS       ?= -O2
+SDK_BUILDER_ID        ?=
+SDK_DIR               := $(abspath $(OUTPUT_DIR))/sdk
 SDK_ARCHS             := $(patsubst sdk/%_defconfig,%,$(wildcard sdk/*_defconfig))
 BOARDS                := $(patsubst configs/%_defconfig,%,$(wildcard configs/*_defconfig))
 
@@ -59,9 +55,6 @@ SDK_ARCH :=
 PUU_ARCH :=
 endif
 
-SDK_INSTALL_DIR       := $(SDK_INSTALL_ROOT)/$(SDK_ARCH)/$(SDK_ARCH)-puu-linux-gnu_sdk-buildroot
-SDK_INSTALL_STAMP     := $(SDK_INSTALL_ROOT)/.stamp/$(SDK_ARCH)/install
-
 ifneq ($(filter configure build flatpak-update burn,$(MAKECMDGOALS)),)
 ifndef BOARD
 $(error BOARD is required, e.g.: make build BOARD=puu_amd64)
@@ -76,8 +69,9 @@ endif
 
 export BOARD BOARD_DIR BUILDROOT_SRC_DIR BUILDROOT_JOBS BUILDROOT_DL_DIR
 export BUILDROOT_PATCH_LOCK BUILDROOT_TARBALL BUILDROOT_HASH BUILDROOT_PATCH_STAMP BUILDROOT_PATCH
-export SDK_INSTALL_DIR SDK_INSTALL_STAMP CCACHE_DIR PUU_VERSION PUU_VARIANT SOURCE_DATE_EPOCH
-export PUU_OVERLAY_DIR
+export BUILDROOT_VERSION CCACHE_DIR SOURCE_DATE_EPOCH
+export PUU_VERSION PUU_VARIANT PUU_OVERLAY_DIR
+export SDK_CACHE_DIR SDK_HOST_CFLAGS SDK_BUILDER_ID SDK_DIR
 
 .PHONY: default help list download sdk clean-sdk configure build flatpak-update burn clean lint release publish
 
@@ -94,22 +88,18 @@ download: $(BUILDROOT_TARBALL) ## Prime the download cache
 $(BUILDROOT_TARBALL):
 	./scripts/download.sh "$(BUILDROOT_URL)" "$(BUILDROOT_HASH)" "$@"
 
-.PRECIOUS: $(SDK_INSTALL_ROOT)/.stamp/%/install
-
-sdk-%: $(SDK_INSTALL_ROOT)/.stamp/%/install ;
+.PHONY: $(addprefix sdk-,$(SDK_ARCHS))
+$(addprefix sdk-,$(SDK_ARCHS)): sdk-%: $(BUILDROOT_TARBALL) sdk/%_defconfig
+	@./scripts/buildroot-sdk.sh "$*"
 
 sdk: $(addprefix sdk-,$(SDK_ARCHS)) ## Build and cache SDK toolchains
-	rm -rf "$(SDK_BUILD_DIR)"
 
-$(SDK_INSTALL_ROOT)/.stamp/%/install: $(BUILDROOT_TARBALL) sdk/%_defconfig
-	./scripts/buildroot-sdk.sh "$*" "sdk/$*_defconfig" "$(BUILDROOT_TARBALL)" "$(BUILDROOT_HASH)" \
-		"$(SDK_BUILD_DIR)" "$(SDK_INSTALL_ROOT)" "$(SDK_LOCK)" "$(BUILDROOT_DL_DIR)" "$(SOURCE_DATE_EPOCH)"
-
-configure: $(BUILDROOT_TARBALL) $(SDK_INSTALL_STAMP) ## Force <BOARD> configuration
-	./scripts/buildroot-board.sh configure
-
-build: $(BUILDROOT_TARBALL) $(SDK_INSTALL_STAMP) ## Incrementally build <BOARD> (FORCE=1 to run again)
-	./scripts/buildroot-board.sh build
+configure: ## Force <BOARD> configuration
+build: ## Incrementally build <BOARD> (FORCE=1 to run again)
+configure build: $(BUILDROOT_TARBALL) sdk/$(SDK_ARCH)_defconfig
+	@SDK_INSTALL_DIR=$$(./scripts/buildroot-sdk.sh "$(SDK_ARCH)")
+	export SDK_INSTALL_DIR
+	./scripts/buildroot-board.sh "$@"
 
 flatpak-update: ## Update the pinned Flatpak snapshot for <BOARD>
 	PUU_ARCH="$(PUU_ARCH)" BR2_EXTERNAL_PUU_PATH="$(CURDIR)/br2-external" ./scripts/flatpak-update.sh
@@ -120,7 +110,7 @@ burn: ## Write <BOARD>.iso to DEVICE
 clean: ## Remove build artifacts
 	rm -rf "$(abspath $(OUTPUT_DIR))"
 
-clean-sdk: ## Remove cached SDK toolchains
+clean-sdk: ## Remove workspace SDKs, keeping shared archives
 	rm -rf "$(SDK_DIR)"
 
 lint: ## Run linters

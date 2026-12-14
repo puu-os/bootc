@@ -14,6 +14,8 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 : "${BOARD_DIR:?BOARD_DIR is required}"
 : "${BUILDROOT_SRC_DIR:?BUILDROOT_SRC_DIR is required}"
 : "${SDK_INSTALL_DIR:?SDK_INSTALL_DIR is required}"
+SDK_INSTALL_STAMP="${SDK_INSTALL_DIR}/.archive-sha256"
+SDK_ARCHIVE_SHA256=$(<"${SDK_INSTALL_STAMP}")
 : "${SOURCE_DATE_EPOCH:?SOURCE_DATE_EPOCH is required}"
 [[ "${FORCE:-0}" == 0 || "${FORCE:-0}" == 1 ]] || { echo 'FORCE must be 0 or 1' >&2; exit 1; }
 
@@ -35,6 +37,7 @@ make_args=(
   -j"${BUILDROOT_JOBS}" -l"${BUILDROOT_JOBS}" -C "${BUILDROOT_SRC_DIR}"
   O="${BOARD_DIR}" BR2_EXTERNAL="${external_dir}" BR2_CCACHE_DIR="${CCACHE_DIR}"
   BR2_DL_DIR="${BUILDROOT_DL_DIR}" SDK_INSTALL_DIR="${SDK_INSTALL_DIR}"
+  SDK_ARCHIVE_SHA256="${SDK_ARCHIVE_SHA256}"
   PUU_VERSION="${PUU_VERSION}" PUU_VARIANT="${PUU_VARIANT}"
   PUU_LINUX_DIR="${PWD}/linux"
   SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH}" BR2_CCACHE=y
@@ -113,8 +116,8 @@ prepare_overlay() {
 }
 
 input_args=(key --exclude __pycache__ --exclude '*.pyc' --exclude dist
-  --path Makefile --path br2-external --path sdk --path scripts --path buildroot.patch
-  --path configs --path linux
+  --path Makefile --path br2-external --path scripts --path buildroot.patch
+  --path configs --path linux --path "${SDK_INSTALL_STAMP}"
   --value "source=${BUILDROOT_SRC_DIR}" --value "sdk=${SDK_INSTALL_DIR}"
   --value "board=${BOARD_DIR}" --value "epoch=${SOURCE_DATE_EPOCH}"
   --value "keys=${key_identity}" --value "flatpaks=${flatpak_key}")
