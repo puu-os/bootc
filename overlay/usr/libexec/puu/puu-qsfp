@@ -206,34 +206,17 @@ def cmd_setup(args: argparse.Namespace) -> None:
 
 
 def cmd_rollback(_args: argparse.Namespace) -> None:
-    ports = get_member_ports()
-    if K3S_DROPIN_FILE.is_file():
-        K3S_DROPIN_FILE.unlink()
-
-    bridge_keyfile = NM_CONN_DIR / f"{BRIDGE_NAME}.nmconnection"
-    if bridge_keyfile.is_file():
-        bridge_keyfile.unlink()
-
-    for port in ports:
-        slave_keyfile = NM_CONN_DIR / f"puu-qsfp-slave-{port}.nmconnection"
-        if slave_keyfile.is_file():
-            slave_keyfile.unlink()
-
-    for p in NM_CONN_DIR.glob("puu-qsfp*.nmconnection"):
-        try:
-            p.unlink()
-        except OSError:
-            pass
-
-    if STATE_FILE.is_file():
-        STATE_FILE.unlink()
-    try:
+    K3S_DROPIN_FILE.unlink(missing_ok=True)
+    (NM_CONN_DIR / f"{BRIDGE_NAME}.nmconnection").unlink(missing_ok=True)
+    # Include partial setups, but leave unrelated NetworkManager profiles alone.
+    for path in NM_CONN_DIR.glob("puu-qsfp-slave-*.nmconnection"):
+        path.unlink()
+    subprocess.run(["nmcli", "connection", "reload"], check=True)
+    if (SYSFS_NET / BRIDGE_NAME).exists():
+        subprocess.run(["ip", "link", "delete", BRIDGE_NAME], check=True)
+    STATE_FILE.unlink(missing_ok=True)
+    if STATE_DIR.is_dir() and not any(STATE_DIR.iterdir()):
         STATE_DIR.rmdir()
-    except OSError:
-        pass
-
-    subprocess.run(["nmcli", "connection", "reload"], capture_output=True, check=False)
-    subprocess.run(["ip", "link", "delete", BRIDGE_NAME], capture_output=True, check=False)
     print("QSFP network configuration removed")
 
 
