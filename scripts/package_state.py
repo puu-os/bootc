@@ -20,7 +20,7 @@ import subprocess
 import sys
 import tempfile
 
-from state import fingerprint
+from state import BuildState
 
 
 _EXCLUDES = ("__pycache__", "*.pyc", "dist", ".git")
@@ -289,14 +289,7 @@ def _normalizer(root, board, source, download=None):
 
 
 def _content(path):
-    """Use state.fingerprint with stable, relative labels rather than scratch paths."""
-    previous = os.open(".", os.O_RDONLY | os.O_DIRECTORY)
-    try:
-        os.chdir(path.parent)
-        return fingerprint([path.name], excludes=_EXCLUDES)
-    finally:
-        os.fchdir(previous)
-        os.close(previous)
+    return BuildState.fingerprint([path.name], excludes=_EXCLUDES, base=path.parent)
 
 
 def _input_path(value, root, board, source, *, board_relative=False, trees=()):
