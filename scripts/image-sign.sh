@@ -93,7 +93,7 @@ else
 fi
 
 cp --reflink=auto "${oci_source}" "${work}/new/image.tar"
-oci_digest=$(oci_archive_digest "${work}/new/image.tar")
+oci_digest=$(python3 "${state_helper}" oci-digest "${work}/new/image.tar")
 if [ "${signed}" = 1 ]; then
   # The temporary directory is private (mktemp mode 0700); no secret is cached.
   printf '%s' "${PUU_COSIGN_PASSWORD:-}" > "${work}/passphrase"
