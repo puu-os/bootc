@@ -1128,18 +1128,18 @@ index 8eadb7eb..04c3276f 100644
  STRACE_DEPENDENCIES += libunwind
  STRACE_CONF_OPTS += --with-libunwind
 diff --git a/package/systemd/systemd.hash b/package/systemd/systemd.hash
-index 2bc539d6..2b05207c 100644
+index 2bc539d6..4341a488 100644
 --- a/package/systemd/systemd.hash
 +++ b/package/systemd/systemd.hash
 @@ -1,5 +1,5 @@
  # sha256 locally computed
 -sha256  116432ee9dce9bfef4c7da7963c6de41899ab44197f2876ee99545707a5c7c1f  systemd-262.2.tar.gz
-+sha256  6aa77506c0644aa67f940a48e3d3a7368601f787e4f249139516d353f107bcab  systemd-262.tar.gz
++sha256  0749f85aab882f95d0125077682276e4b3553af9e818ac10a8e16844f46c6851  systemd-263.tar.gz
  sha256  ac4985facb553559981f507982444d779115e3e3a4c8b7847ae956198490c1b3  LICENSE.GPL2
  sha256  6d9bb3b7fc818a8facc4cc296060a0883fef8710d6498f86165335846e82ee9d  LICENSE.LGPL2.1
  sha256  c9e7bf5b7c243c719b8b43c36158effb9b54c5e80abc9d82e4b2d4b2a4aa64ad  LICENSES/alg-sha1-public-domain.txt
 diff --git a/package/systemd/systemd.mk b/package/systemd/systemd.mk
-index f5fa0920..3a407c9d 100644
+index f5fa0920..1c3bd2b4 100644
 --- a/package/systemd/systemd.mk
 +++ b/package/systemd/systemd.mk
 @@ -21,7 +21,7 @@
@@ -1147,7 +1147,7 @@ index f5fa0920..3a407c9d 100644
  # - Diff factory/etc/nsswitch.conf with the previous version
  #   (details are often sprinkled around in README and manpages)
 -SYSTEMD_VERSION = 262.2
-+SYSTEMD_VERSION = 262
++SYSTEMD_VERSION = 263
  SYSTEMD_SITE = $(call github,systemd,systemd,v$(SYSTEMD_VERSION))
  SYSTEMD_LICENSE = \
  	LGPL-2.1+, \
@@ -1173,6 +1173,16 @@ index f5fa0920..3a407c9d 100644
  		$(SED) 's/115200/$(BR2_TARGET_GENERIC_GETTY_BAUDRATE),115200/' $(TARGET_DIR)/lib/systemd/system/container-getty@.service; \
  	fi
  endef
+@@ -1064,5 +1064,9 @@ define HOST_SYSTEMD_FIX_RPATH
+ endef
+ HOST_SYSTEMD_POST_INSTALL_HOOKS += HOST_SYSTEMD_FIX_RPATH
+
++# Do not probe for a Rust toolchain and bindgen on the build host.
++SYSTEMD_CONF_OPTS += -Drust=disabled
++HOST_SYSTEMD_CONF_OPTS += -Drust=disabled
++
+ $(eval $(meson-package))
+ $(eval $(host-meson-package))
 diff --git a/package/upower/upower.hash b/package/upower/upower.hash
 index cabce1f5..ba1130e0 100644
 --- a/package/upower/upower.hash

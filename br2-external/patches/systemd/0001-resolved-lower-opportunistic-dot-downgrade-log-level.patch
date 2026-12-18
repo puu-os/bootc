@@ -1,12 +1,10 @@
 --- a/src/resolve/resolved-dns-server.c
 +++ b/src/resolve/resolved-dns-server.c
-@@ -518,6 +518,9 @@
-                         log_debug("Server doesn't support DNS-over-TLS, downgrading protocol...");
-                         s->possible_feature_level--;
- 
-+                        /* DNS-over-TLS in opportunistic mode is allowed to fall back. */
-+                        log_level = LOG_NOTICE;
-+
-                 } else if (s->packet_invalid &&
-                            s->possible_feature_level > DNS_SERVER_FEATURE_LEVEL_UDP &&
-                            s->possible_feature_level != DNS_SERVER_FEATURE_LEVEL_TLS_PLAIN) {
+@@ -567,6 +567,8 @@
+                                   dns_transport_kind_to_string(p.transport),
+                                   dns_transport_kind_to_string(fallback));
+                         s->possible_feature_level = dns_server_feature_level_for_transport(fallback, p.edns);
++                        if (p.transport == DNS_TRANSPORT_DOT && fallback == DNS_TRANSPORT_DNS)
++                                log_level = LOG_NOTICE;
+
+                 } else if (s->packet_invalid && p.edns > vt->edns_min) {
