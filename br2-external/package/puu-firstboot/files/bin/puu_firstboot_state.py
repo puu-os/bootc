@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) Opinsys Oy 2026
 
+from collections.abc import Mapping
+from itertools import pairwise
 import json
 import math
 import os
@@ -10,6 +12,7 @@ import stat
 import subprocess
 import tempfile
 import time
+from typing import Literal, NoReturn, TypeGuard, TypedDict, cast
 STATUS_PATH = Path("/run/puu-firstboot/status.json")
 COMPLETION_PATH = Path("/var/lib/puu/firstboot/completed.json")
 ENROLLMENT_PATH = Path("/var/lib/puu/firstboot/enrolled.json")
@@ -30,6 +33,32 @@ CORE_UNITS = (
 )
 
 
+class Enrollment(TypedDict):
+    schema: Literal[1]
+    machine_id: str
+    enrolled_at: float
+
+
+StepState = Literal["pending", "running", "done", "error"]
+
+
+class Step(TypedDict):
+    id: str
+    label: str
+    state: StepState
+    detail: str
+
+
+class Status(TypedDict):
+    schema: Literal[1]
+    boot_id: str
+    updated_at: float
+    complete: bool
+    stage: str
+    message: str
+    details: list[str]
+    steps: list[Step]
+
 def is_live() -> bool:
     return b"puu.live" in CMDLINE_PATH.read_bytes().split()
 
@@ -48,11 +77,11 @@ def machine_id() -> str:
     return value
 
 
-def reject_constant(value):
+def reject_constant(value: str) -> NoReturn:
     raise ValueError("Non-finite JSON number")
 
 
-def decode_json(data):
+def decode_json(data: bytes | str) -> object:
     if isinstance(data, bytes):
         data = data.decode("utf-8")
     try:
@@ -61,30 +90,39 @@ def decode_json(data):
         raise ValueError(f"Invalid JSON: {error}") from error
 
 
-def read_record(path: Path) -> dict:
-    if not path.parent.is_dir():
-        raise ValueError("Unsafe record directory")
-    info = path.stat()
-    if not stat.S_ISREG(info.st_mode):
-        raise ValueError("Unsafe record")
-    if info.st_uid != 0 and not os.environ.get("PUU_TEST"):
-        raise ValueError("Unsafe record")
-    data = path.read_bytes()
-    if len(data) > MAX_BYTES:
-        raise ValueError("Record too large")
+def read_object(path: Path) -> dict[str, object]:
+    def opener(name: str, flags: int) -> int:
+        return os.open(name, flags | os.O_NOFOLLOW | os.O_NONBLOCK)
+
+    with open(path, "rb", opener=opener) as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or (info.st_uid != 0 and not os.environ.get("PUU_TEST")):
+            raise ValueError("Unsafe record")
+        if info.st_size > MAX_BYTES:
+            raise ValueError("Record too large")
+        data = stream.read(info.st_size + 1)
+    if len(data) != info.st_size:
+        raise ValueError("Record size changed while reading")
     value = decode_json(data)
-    if not isinstance(value, dict) or type(value.get("schema")) is not int or value["schema"] != 1:
+    if not isinstance(value, dict):
+        raise ValueError("Expected a JSON object")
+    return value
+
+
+def read_record(path: Path) -> dict[str, object]:
+    value = read_object(path)
+    if type(value.get("schema")) is not int or value["schema"] != 1:
         raise ValueError("Invalid record schema")
     return value
 
 
-def valid_timestamp(value) -> bool:
+def valid_timestamp(value: object) -> TypeGuard[float]:
     return type(value) in (int, float) and 0 < value < 1e12 and math.isfinite(value)
 
 
-def secure_parent(path: Path, missing_ok=False) -> bool:
+def secure_parent(path: Path, missing_ok: bool = False) -> bool:
     try:
-        info = path.parent.stat()
+        info = path.parent.lstat()
     except FileNotFoundError:
         if missing_ok:
             return False
@@ -98,7 +136,7 @@ def pending_identity() -> bool:
     if not secure_parent(IDENTITY_PATH, missing_ok=True):
         return False
     try:
-        info = IDENTITY_PATH.stat()
+        info = IDENTITY_PATH.lstat()
     except FileNotFoundError:
         return False
     if not stat.S_ISREG(info.st_mode) or (info.st_uid != 0 and not os.environ.get("PUU_TEST")):
@@ -106,14 +144,13 @@ def pending_identity() -> bool:
     return True
 
 
-def read_enrollment(current_machine=True):
+def read_enrollment(current_machine: bool = True) -> Enrollment | None:
     if not secure_parent(ENROLLMENT_PATH, missing_ok=True):
         return None
     try:
-        ENROLLMENT_PATH.stat()
+        value = read_record(ENROLLMENT_PATH)
     except FileNotFoundError:
         return None
-    value = read_record(ENROLLMENT_PATH)
     identifier = value.get("machine_id")
     if not isinstance(identifier, str) or not re.fullmatch(r"[0-9a-f]{32}", identifier) or identifier == "0" * 32:
         raise ValueError("Invalid enrollment identity")
@@ -121,7 +158,7 @@ def read_enrollment(current_machine=True):
         raise ValueError("Invalid enrollment timestamp")
     if current_machine and identifier != machine_id():
         raise ValueError("Enrollment belongs to another machine")
-    return value
+    return cast(Enrollment, value)
 
 
 def setup_required() -> bool:
@@ -130,14 +167,15 @@ def setup_required() -> bool:
     return pending or enrollment is not None or IDENTITY_FAILED_PATH.exists()
 
 
-def verification_valid(value):
+def verification_valid(value: Mapping[str, object]) -> bool:
     models = value.get("models")
+    if not isinstance(models, list):
+        return False
     return (
         value.get("verification") == "kubeai"
-        and isinstance(models, list)
         and all(isinstance(model, str) and re.fullmatch(r"[a-z0-9](?:[a-z0-9.-]{0,38}[a-z0-9])?", model)
                 for model in models)
-        and models == sorted(set(models))
+        and all(left < right for left, right in pairwise(models))
     )
 
 
@@ -158,11 +196,11 @@ def completion_valid() -> bool:
         return False
 
 
-def text(value, maximum=512) -> bool:
+def text(value: object, maximum: int = 512) -> TypeGuard[str]:
     return isinstance(value, str) and len(value) <= maximum and all(c.isprintable() for c in value)
 
 
-def read_status() -> dict:
+def read_status() -> Status:
     value = read_record(STATUS_PATH)
     if value.get("boot_id") != boot_id():
         raise ValueError("Status belongs to another boot")
@@ -194,13 +232,14 @@ def read_status() -> dict:
             raise ValueError("Invalid step state")
     if value["complete"] and not completion_valid():
         raise ValueError("Completion is not durably verified")
-    return value
+    return cast(Status, value)
 
 
-def atomic_record(path: Path, value: dict) -> None:
+def atomic_record(path: Path, value: Mapping[str, object]) -> None:
     if os.geteuid() != 0 and not os.environ.get("PUU_TEST"):
         raise PermissionError("First-boot records require root")
     path.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+    secure_parent(path)
     data = json.dumps(value, ensure_ascii=True, allow_nan=False).encode("ascii") + b"\n"
     if len(data) > MAX_BYTES:
         raise ValueError("Record too large")
@@ -212,12 +251,14 @@ def atomic_record(path: Path, value: dict) -> None:
             stream.flush()
             os.fsync(stream.fileno())
         os.replace(name, path)
+    except BaseException:
+        Path(name).unlink(missing_ok=True)
+        raise
+    directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(directory)
     finally:
-        if os.path.exists(name):
-            try:
-                os.unlink(name)
-            except OSError:
-                pass
+        os.close(directory)
 
 
 def command(arguments: list[str], timeout=15) -> bytes:
