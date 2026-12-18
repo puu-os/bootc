@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
-PUU_GATEWAY_CRDS_GATEWAY_VERSION = 1.6.1
-PUU_GATEWAY_CRDS_AGENTGATEWAY_VERSION = 1.2.0
+PUU_GATEWAY_CRDS_GATEWAY_VERSION = 1.7.1
+PUU_GATEWAY_CRDS_AGENTGATEWAY_VERSION = 1.8.1
 PUU_GATEWAY_CRDS_VERSION = $(PUU_GATEWAY_CRDS_GATEWAY_VERSION)+$(PUU_GATEWAY_CRDS_AGENTGATEWAY_VERSION)
 PUU_GATEWAY_CRDS_SOURCE = experimental-install.yaml
 PUU_GATEWAY_CRDS_SITE = https://github.com/kubernetes-sigs/gateway-api/releases/download/v$(PUU_GATEWAY_CRDS_GATEWAY_VERSION)
@@ -13,7 +13,7 @@ PUU_GATEWAY_CRDS_ADD_TOOLCHAIN_DEPENDENCY = NO
 PUU_GATEWAY_CRDS_ADD_SKELETON_DEPENDENCY = NO
 PUU_GATEWAY_CRDS_ADD_CCACHE_DEPENDENCY = NO
 
-PUU_GATEWAY_CRDS_AGENTGATEWAY_SITE = https://raw.githubusercontent.com/agentgateway/agentgateway/v$(PUU_GATEWAY_CRDS_AGENTGATEWAY_VERSION)/controller/install/helm/agentgateway-crds/templates
+PUU_GATEWAY_CRDS_AGENTGATEWAY_SITE = https://raw.githubusercontent.com/agentgateway/agentgateway/v$(PUU_GATEWAY_CRDS_AGENTGATEWAY_VERSION)/controller/install/helm/agentgateway-crds/files/crds
 PUU_GATEWAY_CRDS_AGENTGATEWAY_FILES = \
 	agentgateway.dev_agentgatewaybackends.yaml \
 	agentgateway.dev_agentgatewayparameters.yaml \

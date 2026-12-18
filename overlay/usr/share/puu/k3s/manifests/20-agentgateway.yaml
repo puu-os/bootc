@@ -6,19 +6,19 @@ metadata:
   name: agentgateway
   namespace: kube-system
 spec:
-  chart: oci://cr.agentgateway.dev/charts/agentgateway@sha256:76b68d7e83dde4ca5ff614e7dd073b32d9f834b83c0ecd59d1c7d7b732cb1111
-  version: v1.2.0
+  chart: oci://cr.agentgateway.dev/charts/agentgateway@sha256:cd6f775d60e421c877823c51b4b07bfedefae35d5c62eee0a40431794ba4f03a
+  version: v1.8.1
   targetNamespace: agentgateway-system
   createNamespace: true
   valuesContent: |-
     controller:
       image:
-        tag: v1.2.0@sha256:3a1b71f13ee17987ae02bba5c5fec5ea0cdf6c6bbf8d2b6a216583dae47675d1
+        tag: v1.8.1@sha256:3020537a8a54041b7fdfe011e1510d24956056ca82788beb72e9e2643f465813
         pullPolicy: IfNotPresent
       extraEnv:
         KGW_ENABLE_GATEWAY_API_EXPERIMENTAL_FEATURES: "true"
     proxy:
       image:
-        tag: v1.2.0@sha256:77097173123fb72f568f7efeea109962837465c956a54a25d538611399de1d4f
+        tag: v1.8.1@sha256:d6298255637ec9712b02287d7eb097dc419dd2093b0946567714b51838b9b695
     inferenceExtension:
       enabled: false
