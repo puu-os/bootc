@@ -25,7 +25,7 @@ rootfs="${BINARIES_DIR}/rootfs.squashfs"
 oci_source="${BINARIES_DIR}/rootfs-oci-latest-${PUU_ARCH}-linux.oci-image.tar"
 output="${BINARIES_DIR}/rootfs-live.squashfs"
 machine_src="${PUU_OVERLAY_DIR:-${script_dir}/../overlay}/usr/share/puu/live/machine.yaml"
-oci_digest=$(oci_archive_digest "${oci_source}")
+oci_digest=$(python3 "${state_helper}" oci-digest "${oci_source}")
 
 flatpak_key=""
 case "${PUU_FLATPAK_PRESEED:-1}" in

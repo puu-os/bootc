@@ -11,10 +11,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import sys
+import tarfile
 import tempfile
 
+_OCI_DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}\Z")
 _MAX_STATE_BYTES = 1024 * 1024
 
 
@@ -221,6 +224,28 @@ class BuildState:
             return False
         return True
 
+    @staticmethod
+    def oci_archive_digest(archive_path: Path) -> str:
+        with tarfile.open(archive_path) as archive:
+            try:
+                entry = archive.getmember("index.json")
+            except KeyError as error:
+                raise ValueError(f"missing index.json in {archive_path}") from error
+            if not entry.isfile() or not 0 < entry.size <= 4 * 1024 * 1024:
+                raise ValueError(f"invalid index.json entry in {archive_path}")
+            member = archive.extractfile(entry)
+            if member is None:
+                raise ValueError(f"unreadable index.json in {archive_path}")
+            with member:
+                index = json.load(member)
+        manifests = index.get("manifests") if isinstance(index, dict) else None
+        if not isinstance(manifests, list) or not manifests or not isinstance(manifests[0], dict):
+            raise ValueError(f"invalid index.json in {archive_path}")
+        digest = manifests[0].get("digest")
+        if not isinstance(digest, str) or not _OCI_DIGEST_RE.fullmatch(digest):
+            raise ValueError(f"invalid OCI digest in {archive_path}")
+        return digest
+
 
 class StateCli:
     @staticmethod
@@ -235,6 +260,9 @@ class StateCli:
 
         tree_parser = subparsers.add_parser("build-tree")
         tree_parser.add_argument("board", type=Path)
+
+        digest_parser = subparsers.add_parser("oci-digest")
+        digest_parser.add_argument("archive", type=Path)
 
         for name in ("check", "save"):
             cmd_parser = subparsers.add_parser(name)
@@ -251,13 +279,15 @@ class StateCli:
                 print(BuildState.fingerprint(args.path, args.value, args.exclude))
             elif args.command == "build-tree":
                 print(BuildState.build_tree_key(args.board))
+            elif args.command == "oci-digest":
+                print(BuildState.oci_archive_digest(args.archive))
             elif args.command == "save":
                 BuildState.save(args.state, args.key, args.path, args.metadata_path)
             else:
                 return 0 if BuildState.check(
                     args.state, args.key, args.path, args.metadata_path
                 ) else 1
-        except (OSError, ValueError, RecursionError) as error:
+        except (OSError, ValueError, tarfile.TarError, RecursionError) as error:
             print(f"state: {error}", file=sys.stderr)
             return 2
         return 0
