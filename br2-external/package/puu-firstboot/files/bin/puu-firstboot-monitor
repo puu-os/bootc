@@ -414,24 +414,41 @@ def referenced_configmaps(deployments):
     return names
 
 
-def ready_models(models, resources):
-    active_models = {}
+def ready_models(
+    models: list[dict], resources: list[dict]
+) -> tuple[dict[str, list[str]], list[dict]]:
+    ready_by_owner: dict[str, list[dict]] = {}
+    for pod in resources:
+        if pod.get("kind") != "Pod" or pod["metadata"].get("deletionTimestamp"):
+            continue
+        if not any(c.get("type") == "Ready" and c.get("status") == "True"
+                   for c in pod.get("status", {}).get("conditions", [])):
+            continue
+        for ref in pod["metadata"].get("ownerReferences", []):
+            if ref.get("kind") == "Model" and ref.get("controller") is True:
+                ready_by_owner.setdefault(ref["uid"], []).append(pod)
+                break
+
+    active_models: dict[str, list[str]] = {}
     model_pods = []
     for model in sorted(models, key=lambda model: model["metadata"]["name"]):
         spec = model["spec"]
-        desired = max(spec.get("minReplicas", 0), spec.get("replicas", 0))
+        counts = spec.get("minReplicas", 0), spec.get("replicas", 0)
+        if any(type(n) is not int or n < 0 for n in counts):
+            raise ValueError("Invalid model replica count")
+        desired = max(counts)
         if desired == 0 or model["metadata"].get("deletionTimestamp"):
             continue
         name = model["metadata"]["name"]
         uid, _ = identity(model)
-        ready = [pod for pod in resources if pod["kind"] == "Pod" and owns(pod, "Model", uid)
-                 and not pod["metadata"].get("deletionTimestamp") and any(
-                     c.get("type") == "Ready" and c.get("status") == "True"
-                     for c in pod.get("status", {}).get("conditions", []))]
+        ready = ready_by_owner.get(uid, [])
         if model.get("status", {}).get("replicas", {}).get("ready", 0) < desired or len(ready) < desired:
             raise Pending("model", f"Downloading or loading {clean(name)}…")
         model_pods.extend(ready)
-        active_models[name] = spec["features"]
+        features = spec["features"]
+        if not isinstance(features, list) or not all(isinstance(item, str) for item in features):
+            raise ValueError("Invalid model features")
+        active_models[name] = features
     return active_models, model_pods
 
 
