@@ -9,7 +9,9 @@ live_device=$(readlink -f /run/initramfs/livedev 2>/dev/null || true)
 if [[ -b ${live_device} ]]; then
   parent=$(lsblk -ndo PKNAME "${live_device}")
   if [[ -n ${parent} ]]; then
-    mapfile -t live_devices < <(lsblk -nrpo NAME "/dev/${parent}")
+    devices=$(lsblk -nrpo NAME "/dev/${parent}")
+    [[ -n ${devices} ]] || { echo "No devices found for ${parent}" >&2; exit 1; }
+    mapfile -t live_devices <<< "${devices}"
   else
     live_devices=("${live_device}")
   fi
