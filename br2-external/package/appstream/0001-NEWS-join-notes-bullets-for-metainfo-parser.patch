@@ -1,6 +1,6 @@
 --- a/NEWS
 +++ b/NEWS
-@@ -78,7 +78,6 @@
+@@ -329,7 +329,6 @@
     and lower peak memory use when processing YAML. It also allows for future
     memory optimizations.
     Parsing a more restricted set of YAML may also help security.

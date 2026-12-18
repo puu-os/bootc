@@ -1,4 +1,4 @@
-APPSTREAM_VERSION = 1.1.6
+APPSTREAM_VERSION = 1.2.3
 APPSTREAM_SITE = $(call github,ximion,appstream,v$(APPSTREAM_VERSION))
 APPSTREAM_LICENSE = LGPL-2.1+
 APPSTREAM_LICENSE_FILES = COPYING
@@ -12,7 +12,6 @@ APPSTREAM_COMMON_CONF_OPTS = \
 	-Dapt-support=false \
 	-Dgir=false \
 	-Ddisplay-detection=none \
-	-Dsvg-support=false \
 	-Ddocs=false \
 	-Dapidocs=false \
 	-Dman=false
