@@ -94,10 +94,15 @@ def copy_manifests(manifest_src: Path, manifest_dst: Path) -> None:
         hardware.check_returncode()
     has_nvidia = hardware.returncode == 0
 
-    manifests = sorted(manifest_src.glob("*.yaml")) if manifest_src.is_dir() else []
+    manifests = sorted(path for path in manifest_src.iterdir() if path.suffix == ".yaml")
+    if not manifests:
+        sys.exit(f"no shipped manifests in {manifest_src}")
     shipped = [manifest for manifest in manifests if has_nvidia or manifest.name not in NVIDIA_MANIFESTS]
     try:
-        previous = set(SHIPPED_MANIFESTS_FILE.read_text(encoding="utf-8").split())
+        with SHIPPED_MANIFESTS_FILE.open(encoding="utf-8") as stream:
+            previous = {line.strip() for line in stream if line.strip()}
+        if any(Path(name).name != name or not name.endswith(".yaml") for name in previous):
+            sys.exit(f"invalid manifest name in {SHIPPED_MANIFESTS_FILE}")
     except FileNotFoundError:
         previous = set()
 
