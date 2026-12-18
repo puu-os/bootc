@@ -4,6 +4,7 @@
 
 import base64
 from collections.abc import Iterator
+from dataclasses import dataclass, field
 import hashlib
 import http.client
 import ipaddress
@@ -98,7 +99,7 @@ def items(value):
     return result
 
 
-def identity(resource):
+def identity(resource: dict) -> tuple[str, int]:
     meta = resource["metadata"]
     uid, generation = meta["uid"], meta["generation"]
     if not isinstance(uid, str) or not uid or type(generation) is not int or generation < 1:
@@ -121,7 +122,7 @@ def owns(resource, kind, uid):
                for ref in resource.get("metadata", {}).get("ownerReferences", []))
 
 
-def deployment_ready(deployment):
+def deployment_ready(deployment: dict) -> bool:
     status = deployment.get("status", {})
     count = deployment.get("spec", {}).get("replicas", 1)
     return (
@@ -137,7 +138,7 @@ def deployment_ready(deployment):
     )
 
 
-def current_pods(resources, deployment):
+def current_pods(resources: list[dict], deployment: dict) -> list[dict]:
     revision = deployment.get("metadata", {}).get("annotations", {}).get("deployment.kubernetes.io/revision")
     if not revision:
         return []
@@ -192,14 +193,14 @@ def pod_details(resources: list[dict]) -> Iterator[str]:
             yield name + ": waiting for scheduling or container preparation."
 
 
-def resource(resources, kind, name):
+def resource(resources: list[dict], kind: str, name: str) -> dict:
     for item in resources:
         if item.get("kind") == kind and item.get("metadata", {}).get("name") == name:
             return item
     raise Pending("addons", "Base system components are still being installed.")
 
 
-def ip_literal(value):
+def ip_literal(value: object) -> str:
     if not isinstance(value, str) or "%" in value:
         raise ValueError("Invalid IP address")
     address = ipaddress.ip_address(value)
@@ -208,12 +209,12 @@ def ip_literal(value):
     return str(address)
 
 
-def ip_authority(address):
+def ip_authority(address: str) -> str:
     address = ip_literal(address)
     return "[" + address + "]" if ":" in address else address
 
 
-def service_address(service, port):
+def service_address(service: dict, port: int) -> str:
     if not any(p.get("port") == port and p.get("protocol", "TCP") == "TCP" for p in service.get("spec", {}).get("ports", [])):
         raise ValueError("Service port mismatch")
     return ip_literal(service["spec"]["clusterIP"])
@@ -329,7 +330,7 @@ def http_request(address, port, path, host=None, key=None, payload=None, json_re
         connection.close()
 
 
-def master_key():
+def master_key() -> tuple[str | None, tuple[str, str] | None]:
     secret = kube_json("get", "secret", "puu-litellm-masterkey", "-n", NAMESPACE, "--ignore-not-found", optional=True)
     if secret is None:
         return None, None
@@ -342,7 +343,7 @@ def master_key():
     return key, (secret["metadata"]["uid"], secret["metadata"]["resourceVersion"])
 
 
-def chat_valid(response, served_model):
+def chat_valid(response: object, served_model: str) -> bool:
     if not isinstance(response, dict) or response.get("model") != served_model:
         return False
     usage = response.get("usage")
@@ -361,13 +362,13 @@ def chat_valid(response, served_model):
     return False
 
 
-def listed_models(response):
+def listed_models(response: object) -> set[str]:
     if not isinstance(response, dict) or not isinstance(response.get("data"), list):
         raise ValueError("Invalid model list")
     return {entry["id"] for entry in response["data"] if isinstance(entry, dict) and isinstance(entry.get("id"), str)}
 
 
-def routed_models(response):
+def routed_models(response: object) -> set[str]:
     if not isinstance(response, dict) or not isinstance(response.get("data"), list):
         raise ValueError("Invalid LiteLLM model mappings")
     names = set()
@@ -381,7 +382,7 @@ def routed_models(response):
     return names
 
 
-def unit_checks(progress):
+def unit_checks(progress: Progress) -> None:
     states = {unit: fs.unit_state(unit) for unit in fs.CORE_UNITS}
     for unit in ("k3s.service", "postgresql.service", "avahi-daemon.service"):
         value = states[unit]
@@ -396,7 +397,7 @@ def unit_checks(progress):
         raise Pending("addons", "Installing cluster add-ons and service credentials.", states["puu-k3s-addons.service"].get("ActiveState") == "failed")
 
 
-def referenced_configmaps(deployments):
+def referenced_configmaps(deployments: dict[str, dict]) -> set[str]:
     names = set()
     for deployment in deployments.values():
         spec = deployment["spec"]["template"]["spec"]
@@ -455,7 +456,7 @@ def ready_models(
     return active_models, model_pods
 
 
-def snapshot(progress):
+def check_addons(progress: Progress) -> None:
     unit_checks(progress)
     progress.publish("addons", "Configuring base components.")
     jobs = items(kube_json("get", "jobs,pods", "-n", "kube-system"))
@@ -466,11 +467,28 @@ def snapshot(progress):
         if not any(c.get("type") == "Complete" and c.get("status") == "True" for c in job.get("status", {}).get("conditions", [])):
             failed = any(c.get("type") == "Failed" and c.get("status") == "True" for c in job.get("status", {}).get("conditions", []))
             raise Pending("addons", "Downloading and installing base components.", failed)
+
+
+@dataclass(frozen=True, slots=True)
+class Snapshot:
+    address: str
+    key: str | None = field(repr=False)
+    webui_host: str
+    api_host: str
+    kubeai: str
+    litellm: str
+    fingerprint: str
+    active_models: dict[str, list[str]]
+
+
+def snapshot(progress: Progress) -> Snapshot:
+    check_addons(progress)
     resources = items(kube_json("get", "deployments,replicasets,pods,services,endpointslices,gateways,httproutes,configmaps", "-n", NAMESPACE))
     progress.details.extend(islice(pod_details(resources), min(24, 32 - len(progress.details))))
     progress.publish("addons", "Base components installed.", "done")
     deployments = {}
     services = {}
+    deployment_pods = []
     for name, stage, message in (
         ("kubeai", "model", "Starting KubeAI…"),
         ("litellm", "gateway", "Starting API gateway…"),
@@ -480,7 +498,9 @@ def snapshot(progress):
         service = resource(resources, "Service", name)
         deployments[name] = deployment
         services[name] = service
-        if not deployment_ready(deployment) or not ready_endpoint(resources, service, current_pods(resources, deployment)):
+        pods = current_pods(resources, deployment)
+        deployment_pods.extend(pods)
+        if not deployment_ready(deployment) or not ready_endpoint(resources, service, pods):
             raise Pending(stage, message)
     models = items(kube_json("get", "models.kubeai.org", "-n", NAMESPACE))
     active_models, model_pods = ready_models(models, resources)
@@ -505,21 +525,31 @@ def snapshot(progress):
     configs = [r for r in resources if r.get("kind") == "ConfigMap" and r["metadata"]["name"] in config_names]
     if {r["metadata"]["name"] for r in configs} != config_names:
         raise Pending("addons", "Configuring service components…")
-    fingerprint = hashlib.sha256(json.dumps([
-        [(r["kind"], r["metadata"]["uid"], r["metadata"].get("generation"), r.get("spec")) for r in critical],
-        [(p["metadata"]["uid"], p.get("spec"), p.get("status", {}).get("containerStatuses"))
-         for deployment in deployments.values() for p in current_pods(resources, deployment)],
+    # API list order can change between checks without a configuration change.
+    fingerprint = hashlib.sha256()
+    records = [
+        sorted((r["metadata"]["uid"], r["kind"], r["metadata"].get("generation"), r.get("spec"))
+               for r in critical),
+        sorted((p["metadata"]["uid"], p.get("spec"), p.get("status", {}).get("containerStatuses"))
+               for p in deployment_pods),
         sorted((r["metadata"]["uid"], r["metadata"]["resourceVersion"]) for r in configs),
-        [(r["metadata"]["uid"], r.get("addressType"), r.get("ports"), r.get("endpoints"))
-         for r in resources if r.get("kind") == "EndpointSlice"
-         and r.get("metadata", {}).get("labels", {}).get("kubernetes.io/service-name") in service_names],
-        address, key_identity, fs.machine_id(), fs.read_enrollment(),
+        sorted((r["metadata"]["uid"], r.get("addressType"), r.get("ports"), r.get("endpoints"))
+               for r in resources if r.get("kind") == "EndpointSlice"
+               and r["metadata"].get("labels", {}).get("kubernetes.io/service-name") in service_names),
+        address, webui_host, api_host, key_identity, fs.machine_id(), fs.read_enrollment(),
         sorted((p["metadata"]["uid"], p["status"].get("containerStatuses")) for p in model_pods),
-    ], sort_keys=True).encode("utf-8")).hexdigest()
-    return address, key, services, fingerprint, active_models
+    ]
+    for chunk in json.JSONEncoder(sort_keys=True).iterencode(records):
+        fingerprint.update(chunk.encode())
+    return Snapshot(
+        address=address, key=key, webui_host=webui_host, api_host=api_host,
+        kubeai=service_address(services["kubeai"], 80),
+        litellm=service_address(services["litellm"], 4000),
+        fingerprint=fingerprint.hexdigest(), active_models=active_models,
+    )
 
 
-def verify(progress):
+def verify(progress: Progress) -> None:
     if fs.pending_identity():
         raise Pending("identity", "User account preparation is in progress.", True)
     if fs.IDENTITY_FAILED_PATH.exists():
@@ -528,20 +558,22 @@ def verify(progress):
     if enrollment is None:
         raise Pending("identity", "User account setup is not complete.", True)
     progress.publish("identity", "User account setup complete.", "done")
-    webui_host, api_host = cluster.primary_gateway_hosts()
-    address, key, services, fingerprint, active_models = snapshot(progress)
+    initial = snapshot(progress)
+    address, key = initial.address, initial.key
+    webui_host, api_host = initial.webui_host, initial.api_host
+    active_models = initial.active_models
     progress.publish("downloads", "System downloads complete.", "done")
     progress.publish("model", "Checking KubeAI model availability.")
-    kubeai = service_address(services["kubeai"], 80)
+    kubeai = initial.kubeai
     if active_models.keys() - listed_models(http_request(kubeai, 80, "/openai/v1/models")):
         raise Pending("model", "Waiting for KubeAI to publish active models.")
     message = "AI model runtimes are ready." if active_models else "KubeAI is ready; no active models to verify."
     progress.publish("model", message, "done")
     progress.publish("gateway", "Checking API gateway configuration.")
-    litellm = service_address(services["litellm"], 4000)
+    litellm = initial.litellm
     if active_models:
-        mapping = http_request(litellm, 4000, "/model/info", key=key)
-        if active_models.keys() - routed_models(mapping):
+        routed = routed_models(http_request(litellm, 4000, "/model/info", key=key))
+        if active_models.keys() - routed:
             raise Pending("gateway", "Register active KubeAI models in the LiteLLM Admin UI.", True)
     progress.publish("gateway", "Checking API route.")
     if active_models.keys() - listed_models(http_request(address, 80, "/v1/models", api_host, key)):
@@ -567,10 +599,12 @@ def verify(progress):
         })
         if not chat_valid(response, name):
             raise Pending("verification", f"Waiting for a response from {clean(name)}.")
-    if active_models and active_models.keys() - routed_models(http_request(litellm, 4000, "/model/info", key=key)):
+    if active_models and active_models.keys() - routed_models(
+        http_request(litellm, 4000, "/model/info", key=key)
+    ):
         raise Pending("verification", "API gateway configuration changed during verification.")
     progress.publish("verification", "Rechecking configuration.")
-    if snapshot(progress)[3] != fingerprint:
+    if snapshot(progress).fingerprint != initial.fingerprint:
         raise Pending("verification", "System state changed during verification. Rechecking.")
     progress.publish("verification", "Saving setup completion status.")
     fs.atomic_record(fs.COMPLETION_PATH, {
