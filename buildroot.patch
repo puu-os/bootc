@@ -228,7 +228,7 @@ index a8e64183..0c01ea72 100644
 @@ -32,0 +38 @@ $(eval $(cmake-package))
 +$(eval $(host-cmake-package))
 diff --git a/package/libostree/Config.in b/package/libostree/Config.in
-index 49eed651..d0bec81f 100644
+index 49eed651..036d4b6c 100644
 --- a/package/libostree/Config.in
 +++ b/package/libostree/Config.in
 @@ -1,27 +1,33 @@
@@ -260,9 +260,9 @@ index 49eed651..d0bec81f 100644
  	help
  	  OSTree is an upgrade system for Linux-based operating
  	  systems.
- 
+
  	  https://ostree.readthedocs.io/en/latest/
- 
+
 -comment "libostree needs a uClibc or glibc toolchain w/ threads, dynamic library, wchar, headers >= 5.8"
 -	depends on !BR2_TOOLCHAIN_HAS_THREADS || BR2_STATIC_LIBS \
 -		|| !BR2_USE_WCHAR || BR2_TOOLCHAIN_USES_MUSL || \
@@ -274,30 +274,30 @@ index 49eed651..d0bec81f 100644
  	depends on BR2_PACKAGE_LIBGPG_ERROR_ARCH_SUPPORTS
  	depends on BR2_USE_MMU
 diff --git a/package/libostree/libostree.hash b/package/libostree/libostree.hash
-index d4645c59..97e22e11 100644
+index d4645c59..c1e23be1 100644
 --- a/package/libostree/libostree.hash
 +++ b/package/libostree/libostree.hash
 @@ -1,3 +1,5 @@
 -# Locally calculated
 -sha256  b6fffc267188e40d60755e6d7f2be65831795baa53b0fd9dd6c6809c7e54796d  libostree-2023.8.tar.xz
-+# From https://github.com/ostreedev/ostree/releases/download/v2026.4/libostree-2026.4.tar.xz
-+sha256  b26c9016eb03bb4ee52cc00c642d56e00fc79ae7faac6bf4aa317d7451339ef7  libostree-2026.4.tar.xz
++# From https://github.com/ostreedev/ostree/releases/download/v2026.7/libostree-2026.7.tar.xz
++sha256  43e0295e869927edfd41e7cb9cdf5ca8f8515a6f1460af4b381f1f701168494c  libostree-2026.7.tar.xz
 +
 +# Hash for license file
  sha256  b7993225104d90ddd8024fd838faf300bea5e83d91203eab98e29512acebd69c  COPYING
 diff --git a/package/libostree/libostree.mk b/package/libostree/libostree.mk
-index a737dc04..166c35e5 100644
+index a737dc04..ace05d21 100644
 --- a/package/libostree/libostree.mk
 +++ b/package/libostree/libostree.mk
-@@ -4,24 +4,49 @@
+@@ -4,24 +4,50 @@
  #
  ################################################################################
- 
+
 -LIBOSTREE_VERSION = 2023.8
-+LIBOSTREE_VERSION = 2026.4
++LIBOSTREE_VERSION = 2026.7
  LIBOSTREE_SOURCE = libostree-$(LIBOSTREE_VERSION).tar.xz
  LIBOSTREE_SITE = https://github.com/ostreedev/ostree/releases/download/v$(LIBOSTREE_VERSION)
- 
+
  LIBOSTREE_LICENSE = LGPL-2.0+
  LIBOSTREE_LICENSE_FILES = COPYING
 -LIBOSTREE_DEPENDENCIES = e2fsprogs host-bison host-pkgconf libglib2 libgpg-error libgpgme xz
@@ -316,7 +316,7 @@ index a737dc04..166c35e5 100644
 +	xz \
 +	zlib
  LIBOSTREE_INSTALL_STAGING = YES
- 
+
  LIBOSTREE_CONF_ENV = \
  	GPG_ERROR_CONFIG=$(STAGING_DIR)/usr/bin/gpg-error-config
  LIBOSTREE_CONF_OPTS += \
@@ -325,6 +325,7 @@ index a737dc04..166c35e5 100644
 +	--without-curl \
 +	--with-crypto=glib \
 +	--without-ed25519-libsodium \
++	--without-ed25519-openssl \
 +	--with-gpgme \
  	--with-gpgme-prefix=$(STAGING_DIR)/usr \
 -	--without-soup \
@@ -340,13 +341,13 @@ index a737dc04..166c35e5 100644
 +	--disable-man \
 +	--disable-otmpfile \
 +	--disable-rofiles-fuse
- 
+
  ifeq ($(BR2_PACKAGE_GOBJECT_INTROSPECTION),y)
  LIBOSTREE_DEPENDENCIES += gobject-introspection
-@@ -31,48 +56,6 @@ else
+@@ -31,48 +57,6 @@ else
  LIBOSTREE_CONF_OPTS += --disable-introspection
  endif
- 
+
 -ifeq ($(BR2_PACKAGE_OPENSSL),y)
 -LIBOSTREE_CONF_OPTS += --with-openssl
 -LIBOSTREE_DEPENDENCIES += openssl
@@ -392,10 +393,10 @@ index a737dc04..166c35e5 100644
  ifeq ($(BR2_PACKAGE_LIBSELINUX),y)
  LIBOSTREE_CONF_OPTS += --with-selinux
  LIBOSTREE_DEPENDENCIES += libselinux
-@@ -80,13 +63,5 @@ else
+@@ -80,13 +64,5 @@ else
  LIBOSTREE_CONF_OPTS += --without-selinux
  endif
- 
+
 -ifeq ($(BR2_INIT_SYSTEMD),y)
 -LIBOSTREE_CONF_OPTS += \
 -	--with-libsystemd \
@@ -404,7 +405,7 @@ index a737dc04..166c35e5 100644
 -else
 -LIBOSTREE_CONF_OPTS += --without-libsystemd
 -endif
- 
+
  $(eval $(autotools-package))
 diff --git a/package/librsvg/librsvg.mk b/package/librsvg/librsvg.mk
 index 81a66678..673458a4 100644
