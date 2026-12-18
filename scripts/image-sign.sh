@@ -106,6 +106,10 @@ if [ "${signed}" = 1 ]; then
       --sign-identity "${target_imgref}" \
       --sign-passphrase-file "${work}/passphrase" \
       "${source_ref}" "dir:${signed_tmp}"
+    # The next signer needs only the most recent copy of the image.
+    if ((i > 0)); then
+      rm -rf -- "${work}/signed-$((i - 1))"
+    fi
     source_ref="dir:${signed_tmp}"
   done
   test -s "${signed_tmp}/manifest.json"
