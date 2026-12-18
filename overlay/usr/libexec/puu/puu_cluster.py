@@ -169,12 +169,13 @@ def wait_for_node(node_name: str, timeout_sec: int = 240) -> bool:
 def atomic_write_text(dest_path: Path | str, text: str, mode: int = 0o644) -> None:
     dest = Path(dest_path)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=str(dest.parent), delete=False) as tf:
-        tf.write(text)
-        tmp_name = tf.name
+    tmp = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=dest.parent, delete=False)
     try:
-        os.chmod(tmp_name, mode)
-        os.replace(tmp_name, dest)
+        with tmp:
+            tmp.write(text)
+            tmp.flush()
+            os.fchmod(tmp.fileno(), mode)
+        os.replace(tmp.name, dest)
     except BaseException:
-        Path(tmp_name).unlink(missing_ok=True)
+        Path(tmp.name).unlink(missing_ok=True)
         raise
