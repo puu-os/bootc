@@ -68,8 +68,9 @@ def avahi_host_fqdn() -> str:
             capture_output=True, text=True, check=False, timeout=3,
         )
         if proc.returncode == 0 and proc.stdout.strip():
-            data = json.loads(proc.stdout).get("data") or []
-            if data and isinstance(data[0], str):
+            reply = json.loads(proc.stdout)
+            data = reply.get("data") if isinstance(reply, dict) else None
+            if isinstance(data, list) and data and isinstance(data[0], str):
                 fqdn = _valid_fqdn(data[0])
                 if fqdn:
                     return fqdn
@@ -136,7 +137,7 @@ def get_kubeconfig() -> str:
 
 
 def run_kubectl(*args: str, check: bool = True, timeout: float | None = None,
-                kubeconfig: str | None = None) -> subprocess.CompletedProcess:
+                kubeconfig: str | None = None) -> subprocess.CompletedProcess[str]:
     cmd = ["/usr/bin/kubectl", f"--kubeconfig={get_kubeconfig() if kubeconfig is None else kubeconfig}", *args]
     try:
         return subprocess.run(cmd, capture_output=True, text=True, check=check, timeout=timeout)
