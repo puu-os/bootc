@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) Opinsys Oy 2026
 
+import math
 import os
 from pathlib import Path
 import sys
@@ -38,14 +39,19 @@ def main() -> None:
     qsfp_bin = root / "usr/libexec/puu/puu-qsfp"
     if qsfp_state.is_file() and qsfp_bin.is_file():
         os.execv(str(qsfp_bin), ["puu-qsfp", "wait", "--timeout", str(timeout)])
-    procfs_root = Path("/proc")
-    poll_interval = float(os.environ.get("PUU_ROUTE_POLL_INTERVAL", "1.0"))
+    procfs_root = root / "proc"
+    try:
+        poll_interval = float(os.environ.get("PUU_ROUTE_POLL_INTERVAL", "1.0"))
+        if not math.isfinite(poll_interval) or poll_interval <= 0:
+            raise ValueError
+    except ValueError:
+        sys.exit("PUU_ROUTE_POLL_INTERVAL must be a positive finite number")
 
-    start_time = time.monotonic()
-    while time.monotonic() - start_time < timeout:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
         if has_default_ipv4_route(procfs_root):
-            sys.exit(0)
-        time.sleep(poll_interval)
+            return
+        time.sleep(min(poll_interval, max(0, deadline - time.monotonic())))
 
     sys.exit("timed out waiting for an IPv4 default route")
 
