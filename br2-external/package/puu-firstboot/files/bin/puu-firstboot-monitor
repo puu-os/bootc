@@ -3,12 +3,13 @@
 # Copyright (C) Opinsys Oy 2026
 
 import base64
+from collections.abc import Iterator
 import hashlib
 import http.client
 import ipaddress
+from itertools import chain, islice
 import json
 import os
-from pathlib import Path
 import signal
 import subprocess
 import sys
@@ -33,33 +34,34 @@ STEP_LABELS = (
 
 
 class Pending(Exception):
-    def __init__(self, stage, message, error=False):
+    def __init__(self, stage: str, message: str, error: bool = False) -> None:
         super().__init__(message)
         self.stage = stage
         self.message = message
         self.error = error
 
 
-def clean(value, limit=128):
-    return "".join(c for c in str(value) if c.isprintable())[:limit]
+def clean(value: object, limit: int = 128) -> str:
+    return "".join(islice((c for c in str(value) if c.isprintable()), limit))
 
 
 class Progress:
-    def __init__(self):
-        self.steps = [{"id": key, "label": label, "state": "pending", "detail": ""} for key, label in STEP_LABELS]
-        self.details = []
+    def __init__(self) -> None:
+        self.steps: list[fs.Step] = [
+            {"id": key, "label": label, "state": "pending", "detail": ""}
+            for key, label in STEP_LABELS
+        ]
+        self.details: list[str] = []
         self.stage = "services"
 
-    def reset_cycle(self):
-        self.details = []
-
-    def publish(self, stage, message, state="running", complete=False):
+    def publish(self, stage: str, message: str, state: fs.StepState = "running",
+                complete: bool = False) -> None:
         self.stage = stage
         for step in self.steps:
             if complete or step["id"] == stage:
                 step["state"] = "done" if complete else state
                 step["detail"] = message
-        fs.atomic_record(fs.STATUS_PATH, {
+        status: fs.Status = {
             "schema": 1,
             "boot_id": fs.boot_id(),
             "updated_at": time.time(),
@@ -68,10 +70,11 @@ class Progress:
             "message": message,
             "details": self.details[:32],
             "steps": self.steps,
-        })
+        }
+        fs.atomic_record(fs.STATUS_PATH, status)
 
 
-def kubectl(*arguments):
+def kubectl(*arguments: str) -> bytes:
     return fs.command([
         "/usr/bin/kubectl", "--kubeconfig=/var/lib/rancher/k3s/k3s.yaml",
         "--cache-dir=/run/puu-firstboot/kube-cache", "--request-timeout=10s", *arguments,
@@ -167,26 +170,26 @@ def ready_endpoint(resources, service, pods):
     )
 
 
-def pod_details(resources):
-    details = []
+def pod_details(resources: list[dict]) -> Iterator[str]:
     for pod in resources:
         if pod.get("kind") != "Pod" or pod.get("status", {}).get("phase") == "Succeeded":
             continue
         name = clean(pod.get("metadata", {}).get("name", "pod"))
         status = pod.get("status", {})
-        for container in status.get("initContainerStatuses", []) + status.get("containerStatuses", []):
+        for container in chain(
+            status.get("initContainerStatuses", []), status.get("containerStatuses", [])
+        ):
             label = name + "/" + clean(container.get("name", "container"))
             waiting = container.get("state", {}).get("waiting", {})
             reason = waiting.get("reason")
             if reason in ("ImagePullBackOff", "ErrImagePull", "CrashLoopBackOff", "CreateContainerConfigError", "CreateContainerError"):
-                details.append(label + ": " + reason + "; check connectivity or service configuration.")
+                yield label + ": " + reason + "; check connectivity or service configuration."
             elif reason in ("ContainerCreating", "PodInitializing"):
-                details.append(label + ": preparing container; image download may be in progress.")
+                yield label + ": preparing container; image download may be in progress."
             elif container.get("state", {}).get("running") and not container.get("ready"):
-                details.append(label + ": running, not ready; model files may be downloading or loading.")
+                yield label + ": running, not ready; model files may be downloading or loading."
         if status.get("phase") == "Pending":
-            details.append(name + ": waiting for scheduling or container preparation.")
-    return details[:24]
+            yield name + ": waiting for scheduling or container preparation."
 
 
 def resource(resources, kind, name):
@@ -456,7 +459,7 @@ def snapshot(progress):
     unit_checks(progress)
     progress.publish("addons", "Configuring base components.")
     jobs = items(kube_json("get", "jobs,pods", "-n", "kube-system"))
-    progress.details.extend(pod_details(jobs))
+    progress.details = list(islice(pod_details(jobs), 24))
     for job in jobs:
         if job.get("kind") != "Job" or not job.get("metadata", {}).get("name", "").startswith("helm-install-"):
             continue
@@ -464,7 +467,7 @@ def snapshot(progress):
             failed = any(c.get("type") == "Failed" and c.get("status") == "True" for c in job.get("status", {}).get("conditions", []))
             raise Pending("addons", "Downloading and installing base components.", failed)
     resources = items(kube_json("get", "deployments,replicasets,pods,services,endpointslices,gateways,httproutes,configmaps", "-n", NAMESPACE))
-    progress.details.extend(pod_details(resources))
+    progress.details.extend(islice(pod_details(resources), min(24, 32 - len(progress.details))))
     progress.publish("addons", "Base components installed.", "done")
     deployments = {}
     services = {}
@@ -584,7 +587,7 @@ def verify(progress):
     progress.publish("complete", "Initial setup complete.", complete=True)
 
 
-def main():
+def main() -> int:
     if len(sys.argv) != 1 or os.geteuid() != 0:
         return 1
     if fs.is_live():
@@ -602,7 +605,7 @@ def main():
         return 0
     progress.publish("services", "Preparing initial setup…")
     while True:
-        progress.reset_cycle()
+        progress.details.clear()
         try:
             if not fs.setup_required():
                 return 0
