@@ -14,7 +14,6 @@ def main() -> None:
 
     run_dir.mkdir(parents=True, exist_ok=True)
     pending_file = run_dir / "upgrade-pending"
-    pending_file.unlink(missing_ok=True)
 
     upgrade_rc = subprocess.run([str(bootc_bin), "upgrade", "--quiet"]).returncode
 
@@ -26,11 +25,16 @@ def main() -> None:
     if proc.returncode != 0:
         sys.exit(f"bootc status failed: {proc.stderr.strip()}")
     try:
-        status = json.loads(proc.stdout).get("status")
-    except (json.JSONDecodeError, AttributeError) as exc:
+        report = json.loads(proc.stdout)
+    except json.JSONDecodeError as exc:
         sys.exit(f"bootc status returned invalid JSON: {exc}")
-    if isinstance(status, dict) and status.get("staged") is not None:
+    status = report.get("status") if isinstance(report, dict) else None
+    if not isinstance(status, dict):
+        sys.exit("bootc status returned no status object")
+    if status.get("staged") is not None:
         pending_file.touch()
+    else:
+        pending_file.unlink(missing_ok=True)
     sys.exit(upgrade_rc)
 
 
