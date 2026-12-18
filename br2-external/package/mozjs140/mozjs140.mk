@@ -1,4 +1,4 @@
-MOZJS140_VERSION = 140.12.0
+MOZJS140_VERSION = 140.17.0
 MOZJS140_SITE = https://archive.mozilla.org/pub/firefox/releases/$(MOZJS140_VERSION)esr/source
 MOZJS140_SOURCE = firefox-$(MOZJS140_VERSION)esr.source.tar.xz
 MOZJS140_LICENSE = MPL-2.0
