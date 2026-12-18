@@ -31,6 +31,9 @@ data:
         re.IGNORECASE,
     )
     MEDIAWIKI_HEADERS = {"User-Agent": "Puu-OpenWebUI-Search/1.0"}
+    MAX_REQUEST_BYTES = 64 * 1024
+    MAX_MEDIAWIKI_BYTES = 4 * 1024 * 1024
+    MAX_RESULTS = 50
 
 
     def result(link: str, title: str, snippet: str) -> dict:
@@ -41,7 +44,10 @@ data:
         query = urllib.parse.urlencode({"action": "query", "format": "json", "generator": "search", **params})
         request = urllib.request.Request(f"https://{host}/w/api.php?{query}", headers=MEDIAWIKI_HEADERS)
         with urllib.request.urlopen(request, timeout=10) as response:
-            pages = json.load(response).get("query", {}).get("pages", {})
+            raw = response.read(MAX_MEDIAWIKI_BYTES + 1)
+            if len(raw) > MAX_MEDIAWIKI_BYTES:
+                raise ValueError("MediaWiki response too large")
+            pages = json.loads(raw).get("query", {}).get("pages", {})
         return sorted(pages.values(), key=lambda page: page["index"])
 
 
@@ -97,16 +103,37 @@ data:
 
 
     class SearchHandler(BaseHTTPRequestHandler):
+        timeout = 15
         def do_POST(self) -> None:
             if self.path != "/search":
                 self.send_error(404)
                 return
             try:
-                request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                body = json.dumps(search(request["query"], request["count"])).encode()
-            except Exception as error:
+                length = int(self.headers.get("Content-Length", ""))
+                if length > MAX_REQUEST_BYTES:
+                    self.send_error(413)
+                    return
+                if length <= 0:
+                    raise ValueError("Invalid request length")
+                data = self.rfile.read(length)
+                if len(data) != length:
+                    raise ValueError("Incomplete request")
+                request = json.loads(data)
+                if not isinstance(request, dict):
+                    raise ValueError("Expected an object")
+                query, count = request.get("query"), request.get("count")
+                if not isinstance(query, str) or not query.strip():
+                    raise ValueError("Invalid search query")
+                if type(count) is not int or not 1 <= count <= MAX_RESULTS:
+                    raise ValueError("Invalid search result count")
+            except (ValueError, RecursionError):
+                self.send_error(400)
+                return
+            try:
+                body = json.dumps(search(query, count)).encode()
+            except Exception:
                 logging.exception("Search failed")
-                self.send_error(500, explain=str(error))
+                self.send_error(502)
                 return
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
