@@ -1,4 +1,4 @@
-K3S_VERSION = v1.36.3+k3s1
+K3S_VERSION = v1.37.4+k3s1
 K3S_SITE = $(call github,k3s-io,k3s,$(K3S_VERSION))
 K3S_LICENSE = Apache-2.0
 K3S_LICENSE_FILES = LICENSE
@@ -8,13 +8,11 @@ K3S_GOMOD = github.com/k3s-io/k3s
 
 K3S_BUILD_TARGETS = cmd/server
 K3S_BIN_NAME = k3s
-K3S_UPSTREAM_GOLANG = go1.26.2
-K3S_HELM_JOB_IMAGE = rancher/klipper-helm@sha256:5425a2b4613d2458dbdff99218e8d487ebb59c20e7a941f061c0777070f0aac1
+K3S_HELM_JOB_IMAGE = rancher/klipper-helm@sha256:16eb9e59f826bc37a35fd1d128203100dbc75dce31d18e7a284fe7a35415b163
 
 K3S_LDFLAGS = \
 	-X $(K3S_GOMOD)/pkg/version.Version=$(K3S_VERSION) \
 	-X $(K3S_GOMOD)/pkg/version.GitCommit=buildroot \
-	-X $(K3S_GOMOD)/pkg/version.UpstreamGolang=$(K3S_UPSTREAM_GOLANG) \
 	-X github.com/k3s-io/helm-controller/pkg/controllers/chart.DefaultJobImage=$(K3S_HELM_JOB_IMAGE) \
 	-w -s
 
