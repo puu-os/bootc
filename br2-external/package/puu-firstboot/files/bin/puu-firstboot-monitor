@@ -302,12 +302,19 @@ def http_request(address, port, path, host=None, key=None, payload=None, json_re
     signal.setitimer(signal.ITIMER_REAL, 80)
     try:
         connection.request("POST" if payload is not None else "GET", path, body=body, headers=headers)
-        response = connection.getresponse()
-        if response.status in (401, 403):
-            raise Pending("verification", "API authorization is not ready. Check the configured service credentials.", True)
-        if response.status != 200:
-            raise Pending("verification", "The service is not ready or is offline. Setup will retry automatically.")
-        data = response.read(fs.MAX_BYTES + 1)
+        with connection.getresponse() as response:
+            if response.status in (401, 403):
+                raise Pending(
+                    "verification",
+                    "API authorization is not ready. Check the configured service credentials.",
+                    True,
+                )
+            if response.status != 200:
+                raise Pending(
+                    "verification",
+                    "The service is not ready or is offline. Setup will retry automatically.",
+                )
+            data = response.read(fs.MAX_BYTES + 1)
         if len(data) > fs.MAX_BYTES:
             raise ValueError("HTTP response too large")
         if not json_response:
