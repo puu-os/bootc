@@ -1,4 +1,4 @@
-IBUS_VERSION = 1.5.34
+IBUS_VERSION = 1.5.35
 IBUS_SITE = https://github.com/ibus/ibus/releases/download/$(IBUS_VERSION)
 IBUS_LICENSE = LGPL-2.1+
 IBUS_LICENSE_FILES = COPYING
