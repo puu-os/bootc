@@ -1185,24 +1185,24 @@ index f5fa0920..1c3bd2b4 100644
  $(eval $(meson-package))
  $(eval $(host-meson-package))
 diff --git a/package/upower/upower.hash b/package/upower/upower.hash
-index cabce1f5..ba1130e0 100644
+index cabce1f5..b09cf580 100644
 --- a/package/upower/upower.hash
 +++ b/package/upower/upower.hash
 @@ -1,3 +1,3 @@
  # Locally calculated
 -sha256  e5bda2f5837ee311f5b7b6ec9549b029c88f4958011c6a8f5550b54408ee06ae  upower-v0.99.19.tar.bz2
-+sha256  12227b3dcd34c5097bbda25984b192ea0bd5e11dce479358d9ef70415a38e4b6  upower-v1.91.3.tar.bz2
++sha256  dc86cc0ce71cc76f8b9bdab1dbdab4c2d3ca467444d483f4135fe4e7ee9e7dec  upower-v1.91.6.tar.bz2
  sha256  c1753877db41d798d63369a825ad9225bbeb5e10a407be5fcd8de96182f1c50d  COPYING
 diff --git a/package/upower/upower.mk b/package/upower/upower.mk
-index 49aac8c7..5c3d2863 100644
+index 49aac8c7..df154ef0 100644
 --- a/package/upower/upower.mk
 +++ b/package/upower/upower.mk
 @@ -4,7 +4,7 @@
  #
  ################################################################################
- 
+
 -UPOWER_VERSION = 0.99.19
-+UPOWER_VERSION = 1.91.3
++UPOWER_VERSION = 1.91.6
  UPOWER_SOURCE = upower-v$(UPOWER_VERSION).tar.bz2
  UPOWER_SITE = https://gitlab.freedesktop.org/upower/upower/-/archive/v$(UPOWER_VERSION)
  UPOWER_LICENSE = GPL-2.0+
