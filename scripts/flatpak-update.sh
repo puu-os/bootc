@@ -34,6 +34,7 @@ flatpak install --user --noninteractive --assumeyes --or-update \
 
 : > "${staging}/refs"
 for kind in app runtime; do
+  flatpak list --user "--${kind}" --all --columns=ref:f |
   while IFS= read -r partial_ref; do
     [ -n "${partial_ref}" ] || continue
     ref="${kind}/${partial_ref}"
@@ -43,7 +44,7 @@ for kind in app runtime; do
     [[ "${commit}" =~ ^[0-9a-f]{64}$ ]] \
       || { echo "invalid Flatpak commit for ${ref}: ${commit}" >&2; exit 1; }
     printf '%s\t%s\n' "${ref}" "${commit}" >> "${staging}/refs"
-  done < <(flatpak list --user "--${kind}" --all --columns=ref:f)
+  done
 done
 [ -s "${staging}/refs" ] || { echo 'Flatpak refresh installed no refs' >&2; exit 1; }
 LC_ALL=C sort -u -o "${staging}/refs" "${staging}/refs"
