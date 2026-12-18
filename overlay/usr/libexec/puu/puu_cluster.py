@@ -18,25 +18,25 @@ KUBEAI_API = f"http://kubeai.{PUU_NAMESPACE}.svc.cluster.local/openai/v1"
 
 
 def parse_env_file(path: Path | str) -> dict[str, str]:
-    res = {}
-    path = Path(path)
-    if not path.is_file():
-        return res
-    for raw_line in path.read_text(encoding="utf-8", errors="replace").splitlines():
-        line = raw_line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if "=" not in line:
-            continue
-        key, _, val = line.partition("=")
-        key = key.strip()
-        val = val.strip()
-        try:
-            val = " ".join(shlex.split(val))
-        except ValueError:
-            pass
-        res[key] = val
-    return res
+    result: dict[str, str] = {}
+    try:
+        stream = Path(path).open(encoding="utf-8", errors="replace")
+    except FileNotFoundError:
+        return result
+    with stream:
+        for raw_line in stream:
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, _, value = line.partition("=")
+            value = value.strip()
+            try:
+                value = " ".join(shlex.split(value))
+            except ValueError:
+                # Preserve unbalanced quotes as literal text.
+                pass
+            result[key.strip()] = value
+    return result
 
 
 def resolve_k3s_node_name() -> str:
