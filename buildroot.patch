@@ -698,7 +698,7 @@ index e4a9dde0..550cb238 100644
 +comment "nvidia-driver needs an x86_64 or aarch64 glibc toolchain"
 +	depends on BR2_x86_64 || BR2_aarch64
  	depends on !BR2_TOOLCHAIN_USES_GLIBC
- 
+
  config BR2_PACKAGE_NVIDIA_DRIVER
  	bool "nvidia-driver"
 -	depends on BR2_i386 || BR2_x86_64
@@ -711,13 +711,13 @@ index e4a9dde0..550cb238 100644
 +	  x86_64 .run installer or aarch64 SBSA archive. The open
 +	  kernel modules are used when the kernel module option is
 +	  enabled.
- 
+
 -	  http://www.nvidia.com/
 +	  https://www.nvidia.com/
 +	  https://github.com/NVIDIA/open-gpu-kernel-modules
- 
+
  if BR2_PACKAGE_NVIDIA_DRIVER
- 
+
 @@ -42,18 +45,15 @@ config BR2_PACKAGE_PROVIDES_LIBGLES
  config BR2_PACKAGE_NVIDIA_DRIVER_PRIVATE_LIBS
  	bool "Install private libraries"
@@ -731,24 +731,24 @@ index e4a9dde0..550cb238 100644
 -	  those private libraries.
 +	  Install libnvidia-fbc.so, used for NVIDIA's framebuffer
 +	  capture APIs.
- 
+
  endif # BR2_PACKAGE_NVIDIA_DRIVER_XORG
- 
+
  config BR2_PACKAGE_NVIDIA_DRIVER_CUDA
  	bool "CUDA support"
 +	help
 +	  Install CUDA driver libraries needed by CUDA applications.
- 
+
  if BR2_PACKAGE_NVIDIA_DRIVER_CUDA
- 
+
 @@ -74,19 +74,17 @@ config BR2_PACKAGE_NVIDIA_DRIVER_CUDA_PROGS
- 
+
  endif # BR2_PACKAGE_NVIDIA_DRIVER_CUDA
- 
+
 -comment "nvidia kernel module needs a Linux kernel to be built"
 +comment "nvidia open kernel modules need a Linux kernel to be built"
  	depends on !BR2_LINUX_KERNEL
- 
+
  config BR2_PACKAGE_NVIDIA_DRIVER_MODULE
 -	bool "nvidia kernel module"
 +	bool "nvidia open kernel modules"
@@ -757,17 +757,17 @@ index e4a9dde0..550cb238 100644
  	help
 -	  Build the nvidia.ko kernel module.
 +	  Build the NVIDIA open GPU kernel modules.
- 
+
 -	  If CUDA support (above) is set, and the target is x86_64, then
 -	  this will also build the nvidia-uvm.ko kernel module, which
 -	  provides Unified Memory access to the GPU and CPU memories for
 -	  CUDA programs.
 +	  This builds nvidia.ko, nvidia-modeset.ko, nvidia-drm.ko and
 +	  nvidia-uvm.ko from NVIDIA's open-gpu-kernel-modules source.
- 
+
  endif # BR2_PACKAGE_NVIDIA_DRIVER
 diff --git a/package/nvidia-driver/nvidia-driver.hash b/package/nvidia-driver/nvidia-driver.hash
-index 620112e6..9c5d4637 100644
+index 620112e6..12f59157 100644
 --- a/package/nvidia-driver/nvidia-driver.hash
 +++ b/package/nvidia-driver/nvidia-driver.hash
 @@ -1,4 +1,6 @@
@@ -775,25 +775,25 @@ index 620112e6..9c5d4637 100644
 -sha256  94e399b459659c12b1344e8c8f4f5eee1ed5915ff459fc8bb831c9e1d44677db  NVIDIA-Linux-x86-390.151.run
 -sha256  6e4fd2258465f5d5527fe80abd46de925a30348b4a84658498a6d75caf42c47c  NVIDIA-Linux-x86_64-390.151-no-compat32.run
 -sha256  bd28b0c5aeeb00eb11d3ec6f6f3449d4b3a40100914258332734a53527997526  LICENSE
-+sha256  e87477958bf763070549324bd5ad6c948eba6ed210e44005b3eff84940f6e1ec  NVIDIA-Linux-x86_64-595.99.02.run
-+sha256  082a8765337628d399e32669dab0dcb91269f691df470e3b9389b87569d2ff6c  NVIDIA-Linux-aarch64-595.99.02.run
-+sha256  b8891cb617683e28ef1e4c3add8dbc30e648b8cd6429a3d521f20dde44633262  open-gpu-kernel-modules-595.99.02.tar.gz
++sha256  b5f2e2d5da8435b32539304015b89bf7eb22fe0aec8cd6905b7a6e8a9f9b8f1b  NVIDIA-Linux-x86_64-620.73.04.run
++sha256  e39419152dc7b3d84de2d291adf9ab8a9003569650aa4b01ee900465a4be5e40  NVIDIA-Linux-aarch64-620.73.04.run
++sha256  1397e8eff72bbaff1c2edd7a07fb7454912f2bb5629c2b047add3b7ed43bbac9  open-gpu-kernel-modules-620.73.04.tar.gz
 +sha256  c692fb14ad4f499c6aee1b9e144e6905148c420e6225b17cb2937366c1e507ad  LICENSE
 +sha256  d8e96d29bc323000e7ba56102d77c88226a7a3d0d94e2081cb4b071ae9de4a06  kernel-open-src/COPYING
 diff --git a/package/nvidia-driver/nvidia-driver.mk b/package/nvidia-driver/nvidia-driver.mk
-index f1217b00..5c1d52d5 100644
+index f1217b00..6359fa30 100644
 --- a/package/nvidia-driver/nvidia-driver.mk
 +++ b/package/nvidia-driver/nvidia-driver.mk
 @@ -4,15 +4,92 @@
  #
  ################################################################################
- 
+
 -NVIDIA_DRIVER_VERSION = 390.151
 -NVIDIA_DRIVER_SUFFIX = $(if $(BR2_x86_64),_64)
 -NVIDIA_DRIVER_SITE = http://download.nvidia.com/XFree86/Linux-x86$(NVIDIA_DRIVER_SUFFIX)/$(NVIDIA_DRIVER_VERSION)
 -NVIDIA_DRIVER_SOURCE = NVIDIA-Linux-x86$(NVIDIA_DRIVER_SUFFIX)-$(NVIDIA_DRIVER_VERSION)$(if $(BR2_x86_64),-no-compat32).run
-+NVIDIA_DRIVER_X86_64_VERSION = 595.99.02
-+NVIDIA_DRIVER_AARCH64_VERSION = 595.99.02
++NVIDIA_DRIVER_X86_64_VERSION = 620.73.04
++NVIDIA_DRIVER_AARCH64_VERSION = 620.73.04
 +
 +ifeq ($(BR2_aarch64),y)
 +NVIDIA_DRIVER_VERSION = $(NVIDIA_DRIVER_AARCH64_VERSION)
@@ -818,7 +818,7 @@ index f1217b00..5c1d52d5 100644
  NVIDIA_DRIVER_LICENSE_FILES = LICENSE
  NVIDIA_DRIVER_REDISTRIBUTE = NO
  NVIDIA_DRIVER_INSTALL_STAGING = YES
- 
+
 +NVIDIA_DRIVER_LIBS = \
 +	libnvidia-ml.so.$(NVIDIA_DRIVER_VERSION) \
 +	libnvidia-cfg.so.$(NVIDIA_DRIVER_VERSION) \
@@ -830,9 +830,9 @@ index f1217b00..5c1d52d5 100644
 +	libEGL_nvidia.so.$(NVIDIA_DRIVER_VERSION) \
 +	libnvidia-egl-gbm.so.1.1.3 \
 +	libnvidia-egl-wayland.so.1.1.20 \
-+	libnvidia-egl-wayland2.so.1.0.1 \
-+	libnvidia-egl-xcb.so.1.0.5 \
-+	libnvidia-egl-xlib.so.1.0.5 \
++	libnvidia-egl-wayland2.so.1.0.2 \
++	libnvidia-egl-xcb.so.1.0.6 \
++	libnvidia-egl-xlib.so.1.0.6 \
 +	libGLESv1_CM_nvidia.so.$(NVIDIA_DRIVER_VERSION) \
 +	libGLESv2_nvidia.so.$(NVIDIA_DRIVER_VERSION) \
 +	libnvidia-eglcore.so.$(NVIDIA_DRIVER_VERSION) \
@@ -879,12 +879,12 @@ index f1217b00..5c1d52d5 100644
 +endif
 +
  ifeq ($(BR2_PACKAGE_NVIDIA_DRIVER_XORG),y)
- 
+
  # Since nvidia-driver are binary blobs, the below dependencies are not
 @@ -23,32 +100,21 @@ ifeq ($(BR2_PACKAGE_NVIDIA_DRIVER_XORG),y)
  NVIDIA_DRIVER_DEPENDENCIES += mesa3d-headers xlib_libX11 xlib_libXext
  NVIDIA_DRIVER_PROVIDES += libgl libegl libgles
- 
+
 -# libGL.so.$(NVIDIA_DRIVER_VERSION) is the legacy libGL.so library; it
 -# has been replaced with libGL.so.1.0.0. Installing both is technically
 -# possible, but great care must be taken to ensure they do not conflict,
@@ -908,7 +908,7 @@ index f1217b00..5c1d52d5 100644
  	libGLX.so.0 \
 -	libGL.so.$(NVIDIA_DRIVER_VERSION) \
  	libGLX_nvidia.so.$(NVIDIA_DRIVER_VERSION)
- 
+
  NVIDIA_DRIVER_LIBS_EGL = \
  	libEGL.so.1.1.0 \
  	libGLdispatch.so.0 \
@@ -916,14 +916,14 @@ index f1217b00..5c1d52d5 100644
 +	libEGL_nvidia.so.$(NVIDIA_DRIVER_VERSION) \
 +	libnvidia-egl-gbm.so.1.1.3 \
 +	libnvidia-egl-wayland.so.1.1.20 \
-+	libnvidia-egl-wayland2.so.1.0.1 \
-+	libnvidia-egl-xcb.so.1.0.5 \
-+	libnvidia-egl-xlib.so.1.0.5
- 
++	libnvidia-egl-wayland2.so.1.0.2 \
++	libnvidia-egl-xcb.so.1.0.6 \
++	libnvidia-egl-xlib.so.1.0.6
+
  NVIDIA_DRIVER_LIBS_GLES = \
  	libGLESv1_CM.so.1.2.0 \
 @@ -58,12 +124,16 @@ NVIDIA_DRIVER_LIBS_GLES = \
- 
+
  NVIDIA_DRIVER_LIBS_MISC = \
  	libnvidia-eglcore.so.$(NVIDIA_DRIVER_VERSION) \
 -	libnvidia-egl-wayland.so.1.0.2 \
@@ -940,11 +940,11 @@ index f1217b00..5c1d52d5 100644
 +	libnvidia-api.so.1 \
 +	libnvidia-present.so.$(NVIDIA_DRIVER_VERSION) \
 +	libvdpau_nvidia.so.$(NVIDIA_DRIVER_VERSION):vdpau/
- 
+
  NVIDIA_DRIVER_LIBS += \
  	$(NVIDIA_DRIVER_LIBS_GL) \
 @@ -73,10 +143,6 @@ NVIDIA_DRIVER_LIBS += \
- 
+
  # Install the gl.pc file
  define NVIDIA_DRIVER_INSTALL_GL_DEV
 -	$(INSTALL) -D -m 0644 $(@D)/libGL.la $(STAGING_DIR)/usr/lib/libGL.la
@@ -961,13 +961,13 @@ index f1217b00..5c1d52d5 100644
 -	libnvidia-ifr.so.$(NVIDIA_DRIVER_VERSION) \
  	libnvidia-fbc.so.$(NVIDIA_DRIVER_VERSION)
  endif
- 
+
  # We refer to the destination path; the origin file has no directory component
  NVIDIA_DRIVER_LIBS += \
  	nvidia_drv.so:xorg/modules/drivers/ \
 -	libglx.so.$(NVIDIA_DRIVER_VERSION):xorg/modules/extensions/
 +	libglxserver_nvidia.so.$(NVIDIA_DRIVER_VERSION):xorg/modules/extensions/
- 
+
 -# libglx needs a symlink according to the driver README. It has no SONAME
 +# The X.org GLX module has no SONAME.
  define NVIDIA_DRIVER_SYMLINK_LIBGLX
@@ -976,7 +976,7 @@ index f1217b00..5c1d52d5 100644
 +	ln -sf libglxserver_nvidia.so.$(NVIDIA_DRIVER_VERSION) \
 +		$(TARGET_DIR)/usr/lib/xorg/modules/extensions/libglxserver_nvidia.so
  endef
- 
+
  endif # X drivers
 @@ -107,13 +172,12 @@ endif # X drivers
  ifeq ($(BR2_PACKAGE_NVIDIA_DRIVER_CUDA),y)
@@ -994,7 +994,7 @@ index f1217b00..5c1d52d5 100644
 +NVIDIA_DRIVER_PROGS += nvidia-cuda-mps-control nvidia-cuda-mps-server
  endif
  endif
- 
+
 @@ -123,34 +187,113 @@ NVIDIA_DRIVER_LIBS += \
  	libnvidia-opencl.so.$(NVIDIA_DRIVER_VERSION)
  NVIDIA_DRIVER_DEPENDENCIES += mesa3d-headers
@@ -1005,7 +1005,7 @@ index f1217b00..5c1d52d5 100644
 +		$(TARGET_DIR)/etc/OpenCL/vendors/nvidia.icd
 +endef
  endif
- 
+
 -# Build and install the kernel modules if needed
  ifeq ($(BR2_PACKAGE_NVIDIA_DRIVER_MODULE),y)
 +NVIDIA_DRIVER_LICENSE += , MIT/GPL-2.0
@@ -1014,7 +1014,7 @@ index f1217b00..5c1d52d5 100644
 +NVIDIA_DRIVER_OGKM_TARBALL = open-gpu-kernel-modules-$(NVIDIA_DRIVER_VERSION).tar.gz
 +NVIDIA_DRIVER_EXTRA_DOWNLOADS = \
 +	$(call github,NVIDIA,open-gpu-kernel-modules,$(NVIDIA_DRIVER_VERSION))/$(NVIDIA_DRIVER_OGKM_TARBALL)
- 
+
 -NVIDIA_DRIVER_MODULES = nvidia nvidia-modeset nvidia-drm
 -ifeq ($(BR2_x86_64),y)
 -NVIDIA_DRIVER_MODULES += nvidia-uvm
@@ -1062,7 +1062,7 @@ index f1217b00..5c1d52d5 100644
 +	$(NVIDIA_DRIVER_BUILD_MODULES)
 +	$(NVIDIA_DRIVER_SIGN_MODULES)
 +endef
- 
+
 -# They can't do everything like everyone. They need those variables,
 -# because they don't recognise the usual variables set by the kernel
 -# build system. We also need to tell them what modules to build.
@@ -1084,7 +1084,7 @@ index f1217b00..5c1d52d5 100644
 +				$(LINUX_DIR)/certs/signing_key.x509 {} \; ; \
 +	fi
 +endef
- 
+
 -NVIDIA_DRIVER_MODULE_SUBDIRS = kernel
 +define NVIDIA_DRIVER_INSTALL_MODULES
 +	mkdir -p $(TARGET_DIR)/usr/lib/modules/$(LINUX_VERSION_PROBED)/extra/nvidia
@@ -1092,7 +1092,7 @@ index f1217b00..5c1d52d5 100644
 +		$(INSTALL) -m 0644 {} \
 +			$(TARGET_DIR)/usr/lib/modules/$(LINUX_VERSION_PROBED)/extra/nvidia/ \;
 +endef
- 
+
 -$(eval $(kernel-module))
 +define NVIDIA_DRIVER_INSTALL_FIRMWARE
 +	for dir in $(@D)/firmware $(@D)/kernel-open-src/kernel-open/nvidia/nv-firmware; do \
@@ -1115,9 +1115,9 @@ index f1217b00..5c1d52d5 100644
 +		echo 'options nvidia-drm modeset=1$(if $(BR2_x86_64), fbdev=1)'; \
 +	} > $(TARGET_DIR)/etc/modprobe.d/nvidia.conf
 +endef
- 
+
  endif # BR2_PACKAGE_NVIDIA_DRIVER_MODULE == y
- 
+
 -# The downloaded archive is in fact an auto-extract script. So, it can run
 -# virtually everywhere, and it is fine enough to provide useful options.
 -# Except it can't extract into an existing (even empty) directory.
@@ -1131,7 +1131,7 @@ index f1217b00..5c1d52d5 100644
  	rm -rf $(@D)/tmp-extract
  endef
 +endif
- 
+
  # Helper to install libraries
  # $1: library name
 @@ -167,9 +311,9 @@ endef
@@ -1150,7 +1150,7 @@ index f1217b00..5c1d52d5 100644
 @@ -194,15 +338,20 @@ define NVIDIA_DRIVER_INSTALL_STAGING_CMDS
  	$(NVIDIA_DRIVER_INSTALL_GL_DEV)
  endef
- 
+
 -# For target, install libraries and X.org modules
 +# For target, install libraries, programs, X.org modules and kernel modules
  define NVIDIA_DRIVER_INSTALL_TARGET_CMDS
@@ -1169,7 +1169,7 @@ index f1217b00..5c1d52d5 100644
 +	$(NVIDIA_DRIVER_INSTALL_FIRMWARE)
 +	$(NVIDIA_DRIVER_INSTALL_MODPROBE)
  endef
- 
+
  # Due to a conflict with xserver_xorg-server, this needs to be performed when
 diff --git a/package/pkg-cargo.mk b/package/pkg-cargo.mk
 index 47a6353f..59a7bb5e 100644
