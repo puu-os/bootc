@@ -131,11 +131,16 @@ input_args=(key --exclude __pycache__ --exclude '*.pyc' --exclude dist
   --value "source=${BUILDROOT_SRC_DIR}" --value "sdk=${SDK_INSTALL_DIR}"
   --value "board=${BOARD_DIR}" --value "epoch=${SOURCE_DATE_EPOCH}"
   --value "keys=${key_identity}" --value "flatpaks=${flatpak_key}")
+has_overrides=false
+if [[ -e "${BOARD_DIR}/local.mk" ]]; then
+  has_overrides=true
+fi
 env_names=$(compgen -e | LC_ALL=C sort)
 while IFS= read -r name; do
-  [[ "${name}" =~ ^(PUU_|BR2_) ]] || continue
+  [[ "${name}" =~ ^(PUU_|BR2_|[A-Za-z0-9_]+_OVERRIDE_SRCDIR$) ]] || continue
   case "${name}" in
     PUU_COSIGN_KEYS|*PASSWORD*|*TOKEN*|*SECRET*) continue ;;
+    *_OVERRIDE_SRCDIR) has_overrides=true ;;
   esac
   input_args+=(--value "${name}=${!name}")
 done <<< "${env_names}"
@@ -144,13 +149,6 @@ overlay_key=$(cd "${scratch}" && "${state[@]}" key --path overlay)
 input_key=$("${state[@]}" "${input_args[@]}" --value "overlay=${overlay_key}")
 configuration_key=$("${state[@]}" key --path "${BOARD_DIR}/.config")
 
-packages=(python3 "${PWD}/scripts/package-state.py")
-"${packages[@]}" prepare --root "${PWD}" --board "${BOARD_DIR}" \
-  --source "${BUILDROOT_SRC_DIR}" -- "${make_args[@]}"
-
-build_tree=$("${state[@]}" build-tree "${BOARD_DIR}")
-build_key=$("${state[@]}" key --value "inputs=${input_key}" --value "packages=${build_tree}" \
-  --path "${BOARD_DIR}/.config")
 outputs=(--metadata-path "${BOARD_DIR}/images/${BOARD}.iso"
   --metadata-path "${BOARD_DIR}/images/image.tar"
   --path "${BOARD_DIR}/images/image.manifest"
@@ -170,10 +168,36 @@ if [[ -z "${key_identity}" ]] && {
 }; then
   unsigned_clean=false
 fi
-if [[ "${FORCE:-0}" == 0 && "${unsigned_clean}" == true ]] && \
-    state_matches "${state_dir}/build.json" --key "${build_key}" "${outputs[@]}"; then
-  echo "${BOARD}: up to date"
-  exit 0
+
+update_build_key() {
+  local build_tree
+  build_tree=$("${state[@]}" build-tree "${BOARD_DIR}")
+  build_key=$("${state[@]}" key --value "inputs=${input_key}" --value "packages=${build_tree}" \
+    --path "${BOARD_DIR}/.config" --path "${state_dir}/packages.json")
+}
+
+exit_if_current() {
+  if [[ "${FORCE:-0}" == 1 || "${unsigned_clean}" == false ||
+        ! -f "${state_dir}/packages.json" || -e "${state_dir}/packages.pending.json" ]]; then
+    return 0
+  fi
+  update_build_key
+  if state_matches "${state_dir}/build.json" --key "${build_key}" "${outputs[@]}"; then
+    rm -f "${state_dir}/packages.next.json"
+    echo "${BOARD}: up to date"
+    exit 0
+  fi
+}
+
+# Source overrides need a fresh package snapshot before checking the build key.
+if [[ "${has_overrides}" == false ]]; then
+  exit_if_current
+fi
+packages=(python3 "${PWD}/scripts/package-state.py")
+"${packages[@]}" prepare --root "${PWD}" --board "${BOARD_DIR}" \
+  --source "${BUILDROOT_SRC_DIR}" -- "${make_args[@]}"
+if [[ "${has_overrides}" == true ]]; then
+  exit_if_current
 fi
 if [[ "${FORCE:-0}" == 1 ]]; then
   echo "${BOARD}: forced build"
@@ -249,12 +273,10 @@ if [[ "${flatpak_key}" != "${current_flatpak_key}" || "${key_identity}" != "${cu
   [[ "${configuration_key}" == "${current_configuration_key}" ]] || echo "  configuration key changed: ${configuration_key} -> ${current_configuration_key}" >&2
   exit 1
 fi
-build_tree=$("${state[@]}" build-tree "${BOARD_DIR}")
-build_key=$("${state[@]}" key --value "inputs=${input_key}" --value "packages=${build_tree}" \
-  --path "${BOARD_DIR}/.config")
+"${packages[@]}" commit --root "${PWD}" --board "${BOARD_DIR}" \
+  --source "${BUILDROOT_SRC_DIR}" -- "${make_args[@]}"
+update_build_key
 "${state[@]}" save "${state_dir}/configure.json" --key "${configure_key}" --path "${BOARD_DIR}/.config"
 printf '%s\n' "${kernel_key}" > "${state_dir}/linux.key.tmp"
 mv "${state_dir}/linux.key.tmp" "${state_dir}/linux.key"
-"${packages[@]}" commit --root "${PWD}" --board "${BOARD_DIR}" \
-  --source "${BUILDROOT_SRC_DIR}" -- "${make_args[@]}"
 "${state[@]}" save "${state_dir}/build.json" --key "${build_key}" "${outputs[@]}"
