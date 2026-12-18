@@ -1,12 +1,10 @@
-TOOLBX_VERSION = 0.3
+TOOLBX_VERSION = 0.4
 TOOLBX_SOURCE = toolbox-$(TOOLBX_VERSION)-vendored.tar.xz
 TOOLBX_SITE = https://github.com/containers/toolbox/releases/download/$(TOOLBX_VERSION)
 TOOLBX_LICENSE = Apache-2.0
 TOOLBX_LICENSE_FILES = COPYING
-TOOLBX_DEPENDENCIES = host-patchelf podman shadow
-
-TOOLBX_GOMOD = github.com/containers/toolbox
-TOOLBX_BIN_NAME = toolbox
+TOOLBX_DEPENDENCIES = host-go host-patchelf podman shadow
+TOOLBX_EXCLUDES = .env .env.invalid
 
 # Prefix ELF interpreter and rpath for /run/host visibility inside containers.
 ifeq ($(BR2_x86_64),y)
@@ -30,7 +28,7 @@ TOOLBX_BUILD_OPTS += -mod=vendor
 define TOOLBX_BUILD_CMDS
 	cd $(@D)/src && \
 	$(HOST_GO_TARGET_ENV) \
-	$(TOOLBX_GO_ENV) \
+	CGO_ENABLED=1 \
 	$(GO_BIN) build -v $(TOOLBX_BUILD_OPTS) \
 		-ldflags "$(TOOLBX_LDFLAGS)" \
 		-o $(@D)/bin/toolbox \
@@ -48,7 +46,5 @@ define TOOLBX_INSTALL_TARGET_CMDS
 		$(TARGET_DIR)/etc/profile.d/toolbox.sh
 endef
 
-$(eval $(golang-package))
-
-# Clear download post-process because release archive is already vendored.
-TOOLBX_DOWNLOAD_POST_PROCESS =
+# The release already includes its Go dependencies under src/vendor.
+$(eval $(generic-package))
