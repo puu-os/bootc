@@ -29,7 +29,11 @@ for volume in puu-build puu-cache; do
     "${CONTAINER}" volume create "${volume}" >/dev/null
 done
 
-run_args=(--env OUTPUT_DIR=/build)
+sdk_cache=${SDK_CACHE_DIR:-${HOME}/.cache/br2-sdk}
+mkdir -p -- "${sdk_cache}"
+sdk_cache=$(realpath -- "${sdk_cache}")
+run_args=(--env OUTPUT_DIR=/build --env SDK_CACHE_DIR=/br2-sdk-cache
+  --mount "type=bind,src=${sdk_cache},dst=/br2-sdk-cache")
 for var in $(compgen -v PUU_); do
   run_args+=(--env "${var}")
 done

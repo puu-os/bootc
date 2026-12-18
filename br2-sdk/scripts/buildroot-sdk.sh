@@ -8,6 +8,7 @@ umask 022
 # Only the resolved installation path goes to the caller's stdout.
 exec 3>&1 >&2
 arch=${1:?expected SDK architecture}
+sdk_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 : "${SDK_DIR:?}" "${SDK_CACHE_DIR:?}" "${BUILDROOT_HASH:?}"
 if [[ ! "$arch" =~ ^[a-zA-Z0-9_]+$ || ! "$BUILDROOT_HASH" =~ ^[0-9a-f]{64}$ ||
       ! "$SOURCE_DATE_EPOCH" =~ ^[0-9]+$ || ! "$BUILDROOT_JOBS" =~ ^[0-9]+$ ]]; then
@@ -19,7 +20,7 @@ printf '%s  %s\n' "$BUILDROOT_HASH" "$BUILDROOT_TARBALL" | sha256sum --check --q
 work="$SDK_DIR/.work/$BUILDROOT_HASH/$arch"
 src="$work/src"
 cache=$(realpath -m "$SDK_CACHE_DIR")
-mkdir -p "$work/home" "$work/tmp"
+mkdir -p "$work/home"
 exec 8>"$work/lock"
 flock 8
 
@@ -30,10 +31,10 @@ if [[ ! -d "$src" ]]; then
   tar -xf "$BUILDROOT_TARBALL" --strip-components=1 -C "$work/unpack"
   mv "$work/unpack" "$src"
 fi
-cp "sdk/${arch}_defconfig" "$work/defconfig"
+cp "$sdk_root/configs/${arch}_defconfig" "$work/defconfig"
 
 # Do not inherit the parent's MAKEFLAGS, host flags, external tree or Git ID.
-builder=(env -i PATH=/usr/bin:/bin LC_ALL=C TZ=UTC HOME="$work/home" TMPDIR="$work/tmp")
+builder=(env -i PATH=/usr/bin:/bin LC_ALL=C TZ=UTC HOME="$work/home")
 for var in http_proxy https_proxy no_proxy HTTP_PROXY HTTPS_PROXY NO_PROXY; do
   if [[ -v "$var" ]]; then
     builder+=("$var=${!var}")
@@ -49,7 +50,8 @@ sdk_make=(
 manifest="$work/manifest.json"
 key=$("${builder[@]}" BUILDROOT_VERSION="$BUILDROOT_VERSION" BUILDROOT_HASH="$BUILDROOT_HASH" \
   SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" SDK_HOST_CFLAGS="$SDK_HOST_CFLAGS" \
-  SDK_BUILDER_ID="$SDK_BUILDER_ID" python3 scripts/sdk-state.py "$arch" "$work/config/.config" "$manifest")
+  SDK_BUILDER_ID="$SDK_BUILDER_ID" python3 "$sdk_root/scripts/sdk-state.py" \
+  "$arch" "$work/config/.config" "$manifest")
 
 entry="$cache/v1/$key"
 dest="$SDK_DIR/$key"

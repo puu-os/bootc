@@ -34,7 +34,7 @@ To build both images in Docker, run:
     PUU_COSIGN_KEYS= ./scripts/container-build.sh
 
 The container runs in the background. It copies each board's images to
-`build/` and keeps downloads, compiler cache and SDK archives in `puu-cache`.
+`build/` and mounts the host SDK cache. Other caches stay in `puu-cache`.
 
 ## Boot
 
@@ -138,16 +138,21 @@ Git before building or they will be left out.
 
 ## SDK cache
 
-Each board selects its [toolchain](sdk) automatically. To build one ahead of
-time, run `make sdk-x86_64` or `make sdk-aarch64`. `make sdk` builds both.
+Each board selects its [toolchain](br2-sdk/configs) automatically. Run
+`make sdk-x86_64` or `make sdk-aarch64` to prepare one, or `make sdk` for both.
 
-The build checks the archive's SHA-256 digest before installing the SDK in
-`build/sdk/`. `make clean-sdk` removes local copies but keeps the archives in
-`~/.cache/buildroot-sdk`. To share them, set `SDK_CACHE_DIR` to a directory
-outside `OUTPUT_DIR` that only trusted builders can write to.
+Native and container builds share `~/.cache/br2-sdk` by default. It contains
+Buildroot sources and package downloads in `download/buildroot/`, compiler
+results in `ccache/`, and relocatable SDK archives in `v1/<key>/`. Set
+`SDK_CACHE_DIR` to use another directory outside `OUTPUT_DIR`. Only trusted
+builders should have write access.
+
+The `tpmdd` toolchain vendor matches the shared SDK, not the image name.
+The build verifies the archive digest and relocates a workspace copy into
+`build/br2-sdk/`. `make clean-sdk` removes only those local copies.
 
 The cache key is the SHA-256 digest of `manifest.json`. The
-[manifest](scripts/sdk-state.py) records the Buildroot source, toolchain
+[manifest](br2-sdk/scripts/sdk-state.py) records the Buildroot source, toolchain
 configuration, recipe revision, host platform and tools, `SDK_HOST_CFLAGS`
 (default `-O2`), `SOURCE_DATE_EPOCH` and `SDK_BUILDER_ID`. Changing the
 overlay or job count leaves the key intact.
