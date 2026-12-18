@@ -25,10 +25,19 @@ admin_psql() {
 }
 
 if [ ! -s "$PASSWORD_FILE" ]; then
-	umask 077
-	head -c 24 /dev/urandom | od -An -tx1 | tr -d '[:space:]' > "$PASSWORD_FILE"
+  umask 077
+  tmp=$(mktemp "${PASSWORD_FILE}.XXXXXX")
+  trap 'rm -f -- "$tmp"' EXIT
+  trap 'exit 1' HUP INT TERM
+  od -An -N24 -tx1 -v /dev/urandom | tr -d '[:space:]' > "$tmp"
+  [ "$(wc -c < "$tmp")" -eq 48 ] || exit 1
+  mv -T -- "$tmp" "$PASSWORD_FILE"
+  trap - EXIT HUP INT TERM
 fi
 password=$(cat "$PASSWORD_FILE")
+case "$password" in
+  ''|*[!0-9a-f]*) echo "invalid generated password in $PASSWORD_FILE" >&2; exit 1 ;;
+esac
 
 if ! admin_psql --set=ON_ERROR_STOP=1 >/dev/null <<SQL
 DO \$\$
@@ -46,7 +55,8 @@ then
 	exit 1
 fi
 
-if [ "$(admin_psql -tAc "SELECT count(*) FROM pg_database WHERE datname = '$DATABASE'")" = 0 ]; then
+database_count=$(admin_psql -tAc "SELECT count(*) FROM pg_database WHERE datname = '$DATABASE'")
+if [ "$database_count" = 0 ]; then
 	admin_psql --set=ON_ERROR_STOP=1 -c "CREATE DATABASE $DATABASE OWNER $ROLE" >/dev/null
 fi
 
