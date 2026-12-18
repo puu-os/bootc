@@ -30,6 +30,7 @@ RETIRED_MANIFEST_DIR = Path("/var/lib/puu/k3s-retired-manifests")
 PUU_NAMESPACE = cluster.PUU_NAMESPACE
 LITELLM_SERVICE = "litellm"
 LITELLM_PORT = 4000
+MAX_RESPONSE_BYTES = 1024 * 1024
 LITELLM_TIMEOUT_SEC = 900
 POLL_SEC = 5
 POSTGRESQL_SERVICE = "puu-postgresql"
@@ -382,10 +383,15 @@ def litellm_address() -> str | None:
     )
     if proc.returncode != 0:
         return None
-    return proc.stdout.strip() or None
+    value = proc.stdout.strip()
+    if not value or value == "None":
+        return None
+    address = ipaddress.ip_address(value)
+    return f"[{address}]" if address.version == 6 else str(address)
 
 
-def litellm_request(method: str, path: str, api_key: str, payload: dict | None = None) -> tuple[int, dict]:
+def litellm_request(method: str, path: str, api_key: str,
+                    payload: dict[str, str] | None = None) -> tuple[int, dict[str, object]]:
     address = litellm_address()
     if address is None:
         return 0, {}
@@ -397,19 +403,21 @@ def litellm_request(method: str, path: str, api_key: str, payload: dict | None =
     )
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
-            return response.status, parse_json(response.read())
+            # Probes need only the status; only key creation consumes a body.
+            if method == "GET" or response.status != 200:
+                return response.status, {}
+            raw = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(raw) > MAX_RESPONSE_BYTES:
+                raise ValueError("LiteLLM response too large")
+            parsed = json.loads(raw)
+            if not isinstance(parsed, dict):
+                raise ValueError("Expected a LiteLLM response object")
+            return response.status, parsed
     except urllib.error.HTTPError as exc:
-        return exc.code, parse_json(exc.read())
-    except (urllib.error.URLError, TimeoutError, OSError):
+        with exc:
+            return exc.code, {}
+    except OSError:
         return 0, {}
-
-
-def parse_json(raw: bytes) -> dict:
-    try:
-        parsed = json.loads(raw)
-    except json.JSONDecodeError:
-        return {}
-    return parsed if isinstance(parsed, dict) else {}
 
 
 def openwebui_key_is_valid(key: str) -> bool | None:
@@ -446,7 +454,9 @@ def ensure_openwebui_key(manifest_dst: Path, master_key: str) -> None:
     else:
         sys.exit("LiteLLM management API did not become ready")
     stored_key = secret_value(key_manifest, "api_key")
-    valid = bool(stored_key and stored_key.startswith("sk-")) and openwebui_key_is_valid(stored_key)
+    valid = (
+        openwebui_key_is_valid(stored_key) if stored_key and stored_key.startswith("sk-") else False
+    )
     if valid is None:
         sys.exit("LiteLLM did not answer the OpenWebUI key probe")
     if valid:
