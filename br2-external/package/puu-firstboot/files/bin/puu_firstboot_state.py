@@ -2,12 +2,14 @@
 # Copyright (C) Opinsys Oy 2026
 
 from collections.abc import Mapping
+from io import BytesIO
 from itertools import pairwise
 import json
 import math
 import os
 from pathlib import Path
 import re
+import selectors
 import stat
 import subprocess
 import tempfile
@@ -261,26 +263,36 @@ def atomic_record(path: Path, value: Mapping[str, object]) -> None:
         os.close(directory)
 
 
-def command(arguments: list[str], timeout=15) -> bytes:
-    try:
-        res = subprocess.run(
-            arguments,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL,
-            stdin=subprocess.DEVNULL,
-            timeout=timeout,
-            check=True,
-        )
-    except subprocess.TimeoutExpired as exc:
-        raise TimeoutError("Command timed out") from exc
-    except (subprocess.CalledProcessError, FileNotFoundError) as exc:
-        raise OSError("Command failed") from exc
-    if len(res.stdout) > MAX_BYTES:
-        raise ValueError("Command response too large")
-    return res.stdout
+def command(arguments: list[str], timeout: float = 15) -> bytes:
+    deadline = time.monotonic() + timeout
+    with selectors.DefaultSelector() as selector, subprocess.Popen(
+        arguments, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL,
+    ) as proc:
+        try:
+            assert proc.stdout is not None
+            selector.register(proc.stdout, selectors.EVENT_READ)
+            output = BytesIO()
+            while True:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0 or not selector.select(remaining):
+                    raise TimeoutError("Command timed out")
+                chunk = proc.stdout.read1(65536)
+                if not chunk:
+                    break
+                if output.tell() + len(chunk) > MAX_BYTES:
+                    raise ValueError("Command response too large")
+                output.write(chunk)
+            if proc.wait(timeout=max(0, deadline - time.monotonic())):
+                raise OSError(f"{arguments[0]} exited with status {proc.returncode}")
+            return output.getvalue()
+        except subprocess.TimeoutExpired as exc:
+            raise TimeoutError("Command timed out") from exc
+        finally:
+            if proc.poll() is None:
+                proc.kill()
 
 
-def unit_state(unit: str, timeout=5) -> dict:
+def unit_state(unit: str, timeout: float = 5) -> dict[str, str]:
     output = command([
         "systemctl", "show", unit, "--no-pager",
         "--property=LoadState,ActiveState,SubState,Result,ExecMainStatus,ExecMainCode,ExecMainStartTimestampMonotonic,Job",
@@ -288,7 +300,7 @@ def unit_state(unit: str, timeout=5) -> dict:
     return dict(line.split("=", 1) for line in output.splitlines() if "=" in line)
 
 
-def unit_completed(value: dict) -> bool:
+def unit_completed(value: Mapping[str, str]) -> bool:
     return (
         value.get("LoadState") == "loaded"
         and value.get("ActiveState") == "active"
