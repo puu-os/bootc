@@ -238,12 +238,13 @@ if [ -d "${TARGET_DIR}/usr/${pixbuf_module_dir}/loaders" ]; then
     "${HOST_DIR}/bin/gdk-pixbuf-query-loaders" |
     sed -e '/^#/d' -e 's,^"lib,"/usr/lib,' > "${pixbuf_loaders_cache}"
 
+  sed -n 's,^"\(/usr/.*\.so\)".*,\1,p' "${pixbuf_loaders_cache}" |
   while read -r loader; do
     if [ ! -f "${TARGET_DIR}${loader}" ]; then
       echo "${BASH_SOURCE##*/}: ${loader} is in loaders.cache but not in the target" >&2
       exit 1
     fi
-  done < <(sed -n 's,^"\(/usr/.*\.so\)".*,\1,p' "${pixbuf_loaders_cache}")
+  done
 fi
 mkdir -p "${TARGET_DIR}/etc"/{pulse/default.pa.d,tcb}
 
