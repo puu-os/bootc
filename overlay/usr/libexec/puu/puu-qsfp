@@ -15,11 +15,12 @@ import uuid
 
 BRIDGE_NAME = "puu-qsfp0"
 ROOT = Path(os.environ.get("PUU_ROOT", "/"))
-SYSFS_NET = ROOT / "sys/class/net" if os.environ.get("PUU_ROOT") else Path("/sys/class/net")
-SYSFS_DMI = ROOT / "sys/class/dmi" if os.environ.get("PUU_ROOT") else Path("/sys/class/dmi")
+SYSFS_NET = ROOT / "sys/class/net"
+SYSFS_DMI = ROOT / "sys/class/dmi"
 NM_CONN_DIR = ROOT / "etc/NetworkManager/system-connections"
 STATE_DIR = ROOT / "var/lib/puu-qsfp"
 STATE_FILE = STATE_DIR / "state.json"
+MAX_STATE_BYTES = 64 * 1024
 K3S_CONFIG_DIR = ROOT / "etc/rancher/k3s/config.yaml.d"
 K3S_DROPIN_FILE = K3S_CONFIG_DIR / "90-puu-qsfp.yaml"
 
@@ -41,7 +42,7 @@ def detect_ports() -> list[str]:
     for path in dmi_checks:
         try:
             val = path.read_text(encoding="utf-8", errors="replace").strip().lower()
-            if "spark" in val or "dgx spark" in val:
+            if "spark" in val:
                 candidates = ["enp1s0f0np0", "enp1s0f1np1"]
                 found = [p for p in candidates if (SYSFS_NET / p).is_dir()]
                 if len(found) >= 2:
@@ -96,13 +97,28 @@ def get_member_ports() -> list[str]:
     brif = SYSFS_NET / BRIDGE_NAME / "brif"
     if brif.is_dir():
         return sorted(p.name for p in brif.iterdir())
-    if STATE_FILE.is_file():
-        try:
-            data = json.loads(STATE_FILE.read_text(encoding="utf-8"))
-            return data.get("ports", [])
-        except (OSError, json.JSONDecodeError):
-            pass
-    return []
+    try:
+        with STATE_FILE.open("rb") as stream:
+            raw = stream.read(MAX_STATE_BYTES + 1)
+    except FileNotFoundError:
+        return []
+    if len(raw) > MAX_STATE_BYTES:
+        raise ValueError(f"oversized state in {STATE_FILE}")
+    data = json.loads(raw)
+    ports = data.get("ports") if isinstance(data, dict) else None
+    if not isinstance(ports, list) or not all(isinstance(port, str) for port in ports):
+        raise ValueError(f"invalid ports in {STATE_FILE}")
+    validate_ports(ports)
+    return ports
+
+
+def validate_ports(ports: list[str]) -> None:
+    if len(ports) < 2 or len(set(ports)) != len(ports):
+        raise ValueError("QSFP requires at least two distinct ports and no duplicates")
+    for port in ports:
+        if (port in (".", "..", "lo", BRIDGE_NAME) or not port or len(os.fsencode(port)) > 15
+                or not port.isprintable() or re.search(r"[\s/:]", port)):
+            raise ValueError(f"invalid QSFP port: {port!r}")
 
 
 def cmd_setup(args: argparse.Namespace) -> None:
@@ -111,15 +127,16 @@ def cmd_setup(args: argparse.Namespace) -> None:
     except ValueError as exc:
         sys.exit(f"error: invalid IPv4 address: {exc}")
 
-    if args.ports:
-        ports = [p.strip() for p in args.ports.split(",") if p.strip()]
-        if len(ports) < 2:
-            sys.exit("error: at least two ports required for QSFP chain")
+    if args.ports is not None:
+        ports = [p.strip() for p in args.ports.split(",")]
     else:
         ports = detect_ports()
         if not ports:
             sys.exit("error: could not auto-detect QSFP ports; specify with --ports <port1,port2>")
 
+    validate_ports(ports)
+    if args.mtu is not None and not 68 <= args.mtu <= 65535:
+        raise ValueError("MTU must be between 68 and 65535")
     for port in ports:
         if not (SYSFS_NET / port).is_dir():
             sys.exit(f"error: interface {port} does not exist")
@@ -271,7 +288,7 @@ def cmd_check(args: argparse.Namespace) -> None:
         for peer in args.peers:
             res = subprocess.run(
                 ["ping", "-c", "1", "-W", "2", "-I", BRIDGE_NAME, peer],
-                capture_output=True,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                 check=False,
             )
             if res.returncode == 0:
@@ -345,7 +362,10 @@ def main() -> None:
     wait_parser.set_defaults(func=cmd_wait)
 
     args = parser.parse_args()
-    args.func(args)
+    try:
+        args.func(args)
+    except (OSError, ValueError, RecursionError, subprocess.CalledProcessError) as exc:
+        sys.exit(f"error: {exc}")
 
 
 if __name__ == "__main__":
