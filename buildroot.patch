@@ -15,12 +15,12 @@ index 4458cf8e..bcaa9219 100644
 -	$(shell eval printf -- "--entrypoint\ \'%s\'\ " $(BR2_TARGET_ROOTFS_OCI_ENTRYPOINT)) \
  	$(shell eval printf -- "--cmd\ \'%s\'\ " $(BR2_TARGET_ROOTFS_OCI_CMD))
 +endif
- 
+
  # author
  OCI_AUTHOR = $(call qstrip,$(BR2_TARGET_ROOTFS_OCI_AUTHOR))
 @@ -43,10 +48,9 @@ OCI_SLOCI_IMAGE_OPTS += --user "$(OCI_UID)"
  endif
- 
+
  # labels
 -OCI_LABELS = $(call qstrip,$(BR2_TARGET_ROOTFS_OCI_LABELS))
 -ifneq ($(OCI_LABELS),)
@@ -29,37 +29,23 @@ index 4458cf8e..bcaa9219 100644
 -	$(foreach label,$(OCI_LABELS),--label "$(label)")
 +	$(shell eval printf -- "--label\ \'%s\'\ " $(BR2_TARGET_ROOTFS_OCI_LABELS))
  endif
- 
+
  # environment variables
-diff --git a/linux/linux.mk b/linux/linux.mk
-index e3c89282..5ed2d80c 100644
---- a/linux/linux.mk
-+++ b/linux/linux.mk
-@@ -125,6 +125,9 @@ endif
- 
- ifeq ($(BR2_LINUX_KERNEL_NEEDS_HOST_PAHOLE),y)
- LINUX_DEPENDENCIES += host-pahole
-+# Kconfig probes pahole while generating .config (PAHOLE_VERSION gate for
-+# DEBUG_INFO_BTF): order host-pahole before the dot-config stamp.
-+LINUX_KCONFIG_DEPENDENCIES += host-pahole
- else
- define LINUX_FIXUP_CONFIG_PAHOLE_CHECK
- 	$(Q)if grep -q "^CONFIG_DEBUG_INFO_BTF=y" $(KCONFIG_DOT_CONFIG); then \
 diff --git a/package/Makefile.in b/package/Makefile.in
-index 229206d3..caea6d48 100644
+index a55fdf8a..f2632b3d 100644
 --- a/package/Makefile.in
 +++ b/package/Makefile.in
-@@ -285,7 +285,8 @@ export PERL5LIB=$(HOST_DIR)/lib/perl
- 
+@@ -266,7 +266,8 @@ export PERL5LIB=$(HOST_DIR)/lib/perl
+
  TARGET_MAKE_ENV = \
  	GIT_DIR=. \
 -	PATH=$(BR_PATH)
 +	PATH=$(BR_PATH) \
 +	GETTEXTDATADIRS=$(HOST_DIR)/share/gettext
- 
+
  TARGET_CONFIGURE_OPTS = \
  	$(TARGET_MAKE_ENV) \
-@@ -331,6 +332,7 @@ TARGET_CONFIGURE_OPTS = \
+@@ -312,6 +313,7 @@ TARGET_CONFIGURE_OPTS = \
  HOST_MAKE_ENV = \
  	GIT_DIR=. \
  	PATH=$(BR_PATH) \
@@ -68,7 +54,7 @@ index 229206d3..caea6d48 100644
  	PKG_CONFIG_SYSROOT_DIR="/" \
  	PKG_CONFIG_ALLOW_SYSTEM_CFLAGS=1 \
 diff --git a/package/dracut/dracut.mk b/package/dracut/dracut.mk
-index e0564954..492bd024 100644
+index fac29dea..00be9ff1 100644
 --- a/package/dracut/dracut.mk
 +++ b/package/dracut/dracut.mk
 @@ -13,7 +13,9 @@ DRACUT_CPE_ID_VALID = YES
@@ -80,12 +66,12 @@ index e0564954..492bd024 100644
 +	$(HOST_CONFIGURE_OPTS) \
 +	CARGO_HOME=$(BR_CARGO_HOME)
  HOST_DRACUT_INSTALL_OPTS = systemdsystemunitdir="" install
- 
+
  ifeq ($(BR2_PACKAGE_HOST_RUSTC),y)
-@@ -43,6 +45,15 @@ define HOST_DRACUT_POST_INSTALL_LIBC_LINKS_MODULE
+@@ -41,6 +43,15 @@ define HOST_DRACUT_POST_INSTALL_LIBC_LINKS_MODULE
  endef
  HOST_DRACUT_POST_INSTALL_HOOKS += HOST_DRACUT_POST_INSTALL_LIBC_LINKS_MODULE
- 
+
 +ifeq ($(BR2_INIT_SYSTEMD),y)
 +define HOST_DRACUT_POST_INSTALL_SYSTEMD_MODULES
 +	mkdir -p $(HOST_DIR)/lib/dracut/modules.d
@@ -99,47 +85,31 @@ index e0564954..492bd024 100644
  # Dracut does not support busybox init (systemd init is assumed to work
  # out of the box, though). It provides a busybox module, that does not
 diff --git a/package/dracut/dracut_wrapper.in b/package/dracut/dracut_wrapper.in
-index 33012853..6eb68ac2 100644
+index a2f88b05..c3016081 100644
 --- a/package/dracut/dracut_wrapper.in
 +++ b/package/dracut/dracut_wrapper.in
-@@ -41,6 +41,20 @@ export DRACUT_LDD
- export DRACUT_INSTALL="${topdir}/lib/dracut/dracut-install"
+@@ -39,6 +39,21 @@ EOL
+ chmod +x "${DRACUT_LDD}"
+ export DRACUT_LDD
  export DRACUT_LDCONFIG=/bin/true
- export dracutbasedir="${topdir}/lib/dracut"
 +
++host_modules_d="${topdir}/lib/dracut/modules.d"
 +sysroot_modules_d="${sysroot%/}/usr/lib/dracut/modules.d"
 +staged_modules=()
 +if [ -d "${sysroot_modules_d}" ]; then
 +	for moddir in "${sysroot_modules_d}"/[0-9][0-9]*; do
 +		[ -d "${moddir}" ] || continue
 +		name="$(basename "${moddir}")"
-+		if [ ! -e "${dracutbasedir}/modules.d/${name}" ]; then
-+			ln -s "${moddir}" "${dracutbasedir}/modules.d/${name}"
-+			staged_modules+=("${dracutbasedir}/modules.d/${name}")
++		if [ ! -e "${host_modules_d}/${name}" ]; then
++			ln -s "${moddir}" "${host_modules_d}/${name}"
++			staged_modules+=("${host_modules_d}/${name}")
 +		fi
 +	done
 +	trap 'for m in "${staged_modules[@]}"; do rm -f "$m"; done' EXIT
 +fi
  (exec "${topdir}/bin/dracut.real" "${@}")
- 
+
  if [ -n "${DRACUT_LDD}" ]; then
-diff --git a/package/dracut/merged-usr-module-setup.sh b/package/dracut/merged-usr-module-setup.sh
---- a/package/dracut/merged-usr-module-setup.sh
-+++ b/package/dracut/merged-usr-module-setup.sh
-@@ -18,9 +18,9 @@ install() {
-     for dir in lib bin sbin; do
-         mkdir -p "${initdir?}/usr/${dir}"
--        if [ -d "${initdir?}/${dir}" ]; then
--            mv "${initdir?}/${dir}/"* "${initdir?}/usr/${dir}"
--            rm -rf "${initdir?}/${dir}"
--            ln -s "usr/${dir}" "${initdir?}/${dir}"
-+        if [ -d "${initdir?}/${dir}" ] && [ ! -L "${initdir?}/${dir}" ]; then
-+            cp -a "${initdir?}/${dir}/." "${initdir?}/usr/${dir}" || return
-+            rm -rf "${initdir?}/${dir}" || return
-+            ln -s "usr/${dir}" "${initdir?}/${dir}" || return
-         fi
-     done
- }
 diff --git a/package/fwupd/fwupd.mk b/package/fwupd/fwupd.mk
 index d143740c..93cb2907 100644
 --- a/package/fwupd/fwupd.mk
@@ -161,7 +131,7 @@ index 0d80c87e..6232f67f 100644
 -sha256  365c8d04daf79b38c8b3dc9626349a024f9e4befdd31fede74b42f7a9fbe0ae2  gsettings-desktop-schemas-45.0.tar.xz
 +# From https://download.gnome.org/sources/gsettings-desktop-schemas/50/gsettings-desktop-schemas-50.1.sha256sum
 +sha256  0a2aa25082672585d16fcdab61c7b0e33f035fb87476505c794f29565afa485b  gsettings-desktop-schemas-50.1.tar.xz
- 
+
  # Hash for license file
  sha256  dc626520dcd53a22f727af3ee42c770e56c97a64fe3adb063799d8ab032fe551  COPYING
 diff --git a/package/gsettings-desktop-schemas/gsettings-desktop-schemas.mk b/package/gsettings-desktop-schemas/gsettings-desktop-schemas.mk
@@ -171,7 +141,7 @@ index b47097b9..aca70a16 100644
 @@ -4,14 +4,20 @@
  #
  ################################################################################
- 
+
 -GSETTINGS_DESKTOP_SCHEMAS_VERSION_MAJOR = 45
 -GSETTINGS_DESKTOP_SCHEMAS_VERSION = $(GSETTINGS_DESKTOP_SCHEMAS_VERSION_MAJOR).0
 +GSETTINGS_DESKTOP_SCHEMAS_VERSION_MAJOR = 50
@@ -189,10 +159,10 @@ index b47097b9..aca70a16 100644
 +else
  GSETTINGS_DESKTOP_SCHEMAS_CONF_OPTS = -Dintrospection=false
 +endif
- 
+
  $(eval $(meson-package))
 diff --git a/package/libcurl/libcurl.mk b/package/libcurl/libcurl.mk
-index c3590a8a..4b238e1e 100644
+index a8cbe653..bdfea717 100644
 --- a/package/libcurl/libcurl.mk
 +++ b/package/libcurl/libcurl.mk
 @@ -194,7 +194,15 @@ HOST_LIBCURL_CONF_OPTS = \
@@ -209,90 +179,9 @@ index c3590a8a..4b238e1e 100644
 +	--without-librtmp \
 +	--without-libgsasl \
 +	--without-nghttp2
- 
+
  $(eval $(autotools-package))
  $(eval $(host-autotools-package))
-diff --git a/package/libgtk4/Config.in b/package/libgtk4/Config.in
-index 3daa6761..9eda7d27 100644
---- a/package/libgtk4/Config.in
-+++ b/package/libgtk4/Config.in
-@@ -27,6 +27,7 @@ config BR2_PACKAGE_LIBGTK4
- 	select BR2_PACKAGE_CAIRO
- 	select BR2_PACKAGE_GDK_PIXBUF
- 	select BR2_PACKAGE_GRAPHENE
-+	select BR2_PACKAGE_LIBDRM
- 	select BR2_PACKAGE_LIBEPOXY
- 	select BR2_PACKAGE_LIBGLIB2
- 	select BR2_PACKAGE_LIBRSVG
-@@ -79,9 +80,15 @@ config BR2_PACKAGE_LIBGTK4_X11
- 	default y
- 	depends on BR2_PACKAGE_XORG7
- 	depends on BR2_PACKAGE_HAS_LIBGL
-+	select BR2_PACKAGE_FONTCONFIG
-+	select BR2_PACKAGE_XLIB_LIBX11
- 	select BR2_PACKAGE_XLIB_LIBXCURSOR
-+	select BR2_PACKAGE_XLIB_LIBXDAMAGE
-+	select BR2_PACKAGE_XLIB_LIBXEXT
-+	select BR2_PACKAGE_XLIB_LIBXFIXES
- 	select BR2_PACKAGE_XLIB_LIBXI
- 	select BR2_PACKAGE_XLIB_LIBXINERAMA
-+	select BR2_PACKAGE_XLIB_LIBXRANDR
- 	help
- 	  This enables the X11 backend for GDK.
- 
-diff --git a/package/libgtk4/libgtk4.hash b/package/libgtk4/libgtk4.hash
-index dff32c57..7226fe7e 100644
---- a/package/libgtk4/libgtk4.hash
-+++ b/package/libgtk4/libgtk4.hash
-@@ -1,5 +1,5 @@
--# From https://download.gnome.org/sources/gtk/4.21/gtk-4.21.0.sha256sum
--sha256  f52475c5041dfd02cc4eed22ee94f12ec310c16a68fda9203dc54ffd5daa6e6f  gtk-4.21.0.tar.xz
-+# From https://download.gnome.org/sources/gtk/4.22/gtk-4.22.4.sha256sum
-+sha256  51bd9f60c7d23a665a556c7364c21fb2e4e282566b3e7e092455e8f910330893  gtk-4.22.4.tar.xz
- 
- # Hash for license file:
- sha256  b7993225104d90ddd8024fd838faf300bea5e83d91203eab98e29512acebd69c  COPYING
-diff --git a/package/libgtk4/libgtk4.mk b/package/libgtk4/libgtk4.mk
-index 9a5ed651..8c79e5e0 100644
---- a/package/libgtk4/libgtk4.mk
-+++ b/package/libgtk4/libgtk4.mk
-@@ -4,8 +4,8 @@
- #
- ################################################################################
- 
--LIBGTK4_VERSION_MAJOR = 4.21
--LIBGTK4_VERSION = $(LIBGTK4_VERSION_MAJOR).0
-+LIBGTK4_VERSION_MAJOR = 4.22
-+LIBGTK4_VERSION = $(LIBGTK4_VERSION_MAJOR).4
- LIBGTK4_SOURCE = gtk-$(LIBGTK4_VERSION).tar.xz
- LIBGTK4_SITE = https://download.gnome.org/sources/gtk/$(LIBGTK4_VERSION_MAJOR)
- LIBGTK4_LICENSE = LGPL-2.0+
-@@ -19,6 +19,7 @@ LIBGTK4_DEPENDENCIES = \
- 	host-libgtk4 \
- 	gdk-pixbuf \
- 	graphene \
-+	libdrm \
- 	libepoxy \
- 	libglib2 \
- 	librsvg \
-@@ -46,7 +47,16 @@ LIBGTK4_CONF_OPTS += -Dintrospection=disabled
- endif
- 
- ifeq ($(BR2_PACKAGE_LIBGTK4_X11),y)
--LIBGTK4_DEPENDENCIES += xlib_libXcursor xlib_libXi xlib_libXinerama
-+LIBGTK4_DEPENDENCIES += \
-+	fontconfig \
-+	xlib_libX11 \
-+	xlib_libXcursor \
-+	xlib_libXdamage \
-+	xlib_libXext \
-+	xlib_libXfixes \
-+	xlib_libXi \
-+	xlib_libXinerama \
-+	xlib_libXrandr
- LIBGTK4_CONF_OPTS += -Dx11-backend=true
- else
- LIBGTK4_CONF_OPTS += -Dx11-backend=false
 diff --git a/package/libical/Config.in b/package/libical/Config.in
 index 7c1d4a14..a9d73078 100644
 --- a/package/libical/Config.in
@@ -311,9 +200,9 @@ index 7c1d4a14..a9d73078 100644
  	help
  	  libical is an Open Source (MPL/LGPL) implementation of the
 @@ -10,6 +14,7 @@ config BR2_PACKAGE_LIBICAL
- 
+
  	  http://libical.github.io/libical
- 
+
 -comment "libical needs a toolchain w/ C++, dynamic library, wchar"
 +comment "libical needs a toolchain w/ C++, dynamic library, wchar, threads"
 +	depends on BR2_USE_MMU
@@ -321,41 +210,22 @@ index 7c1d4a14..a9d73078 100644
 -		BR2_STATIC_LIBS
 +		!BR2_TOOLCHAIN_HAS_THREADS || BR2_STATIC_LIBS
 diff --git a/package/libical/libical.mk b/package/libical/libical.mk
-index 56489b4e..ac9e2f6e 100644
+index a8e64183..0c01ea72 100644
 --- a/package/libical/libical.mk
 +++ b/package/libical/libical.mk
-@@ -10,12 +10,13 @@ LIBICAL_INSTALL_STAGING = YES
- LIBICAL_LICENSE = MPL-2.0 or LGPL-2.1
- LIBICAL_LICENSE_FILES = LICENSE.MPL2.txt LICENSE.LGPL21.txt
- LIBICAL_CPE_ID_VALID = YES
+@@ -18 +18 @@ LIBICAL_CPE_ID_VALID = YES
 -LIBICAL_DEPENDENCIES = host-perl
 +LIBICAL_DEPENDENCIES = host-perl host-libical libglib2 libxml2
- 
- LIBICAL_CONF_OPTS = \
- 	-DGOBJECT_INTROSPECTION=OFF \
- 	-DICAL_BUILD_DOCS=OFF \
--	-DICAL_GLIB=OFF \
-+	-DICAL_GLIB=ON \
-+	-DIMPORT_ICAL_GLIB_SRC_GENERATOR=$(HOST_DIR)/lib/cmake/LibIcal/IcalGlibSrcGenerator.cmake \
- 	-DLIBICAL_BUILD_EXAMPLES=OFF \
- 	-DLIBICAL_BUILD_TESTING=OFF \
- 	-DWITH_CXX_BINDINGS=OFF
-@@ -25,4 +26,16 @@ LIBICAL_CONF_OPTS += -DSHARED_ONLY=ON
- # never build time zone info, always use system's tzinfo
- LIBICAL_CONF_OPTS += -DUSE_BUILTIN_TZDATA=OFF
- 
+@@ -25 +25 @@ LIBICAL_CONF_OPTS = \
+-	-DLIBICAL_GLIB=OFF \
++	-DLIBICAL_GLIB=ON \
+@@ -31,0 +32,5 @@ LIBICAL_CONF_OPTS += -DLIBICAL_ENABLE_BUILTIN_TZDATA=OFF
 +HOST_LIBICAL_DEPENDENCIES = host-perl host-libglib2 host-libxml2
-+HOST_LIBICAL_CONF_OPTS = \
-+	-DGOBJECT_INTROSPECTION=OFF \
-+	-DICAL_BUILD_DOCS=OFF \
-+	-DICAL_GLIB=ON \
-+	-DLIBICAL_BUILD_EXAMPLES=OFF \
-+	-DLIBICAL_BUILD_TESTING=OFF \
-+	-DWITH_CXX_BINDINGS=OFF \
-+	-DSHARED_ONLY=ON \
-+	-DUSE_BUILTIN_TZDATA=OFF
++HOST_LIBICAL_CONF_OPTS := $(LIBICAL_CONF_OPTS)
++LIBICAL_CONF_OPTS += \
++	-DIMPORT_ICAL_GLIB_SRC_GENERATOR=$(HOST_DIR)/lib/cmake/LibIcal/IcalGlibSrcGenerator.cmake
 +
- $(eval $(cmake-package))
+@@ -32,0 +38 @@ $(eval $(cmake-package))
 +$(eval $(host-cmake-package))
 diff --git a/package/libostree/Config.in b/package/libostree/Config.in
 index 49eed651..d0bec81f 100644
@@ -569,13 +439,13 @@ index 81a66678..673458a4 100644
  LIBRSVG_DEPENDENCIES = cairo host-gdk-pixbuf gdk-pixbuf host-rustc libglib2 libxml2 pango \
  	$(TARGET_NLS_DEPENDENCIES)
 diff --git a/package/libxmlb/libxmlb.mk b/package/libxmlb/libxmlb.mk
-index e9829e4c..87db22f1 100644
+index 8384876e..208b993c 100644
 --- a/package/libxmlb/libxmlb.mk
 +++ b/package/libxmlb/libxmlb.mk
 @@ -34,4 +34,12 @@ else
  LIBXMLB_CONF_OPTS += -Dlzma=disabled
  endif
- 
+
 +HOST_LIBXMLB_DEPENDENCIES = host-libglib2
 +HOST_LIBXMLB_CONF_OPTS = \
 +	-Dgtkdoc=false \
@@ -586,13 +456,13 @@ index e9829e4c..87db22f1 100644
  $(eval $(meson-package))
 +$(eval $(host-meson-package))
 diff --git a/package/linux-firmware/Config.in b/package/linux-firmware/Config.in
-index 7533b3d8..ed9f9741 100644
+index 833c07b6..1748df1e 100644
 --- a/package/linux-firmware/Config.in
 +++ b/package/linux-firmware/Config.in
 @@ -26,6 +26,15 @@ config BR2_PACKAGE_LINUX_FIRMWARE_AMD_UCODE
- 
+
  endmenu # CPU Microcode
- 
+
 +menu "SoC firmware"
 +
 +config BR2_PACKAGE_LINUX_FIRMWARE_NVIDIA_TEGRA_XUSB
@@ -603,10 +473,10 @@ index 7533b3d8..ed9f9741 100644
 +endmenu # SoC firmware
 +
  menu "Video firmware"
- 
+
  config BR2_PACKAGE_LINUX_FIRMWARE_AMDGPU
 diff --git a/package/linux-firmware/linux-firmware.hash b/package/linux-firmware/linux-firmware.hash
-index 103f4ecf..d89cd5ab 100644
+index 52397aaf..ec648359 100644
 --- a/package/linux-firmware/linux-firmware.hash
 +++ b/package/linux-firmware/linux-firmware.hash
 @@ -31,6 +31,7 @@ sha256  2d6062d63b91eb750bf741498691604f75184b9fee97608ec537cd09bd6a42b4  LICENS
@@ -618,13 +488,13 @@ index 103f4ecf..d89cd5ab 100644
  sha256  0bd9f7cae3cf72b12a63359a725ccbb76ddbd6831372695a9162144329800dd0  LICENSES/LICENCE.qat_firmware
  sha256  4071a11d878dbc0ac6d9e71203d03b151638f9d7a8bc47a54c3cb964100d5822  LICENSES/LICENCE.qla2xxx
 diff --git a/package/linux-firmware/linux-firmware.mk b/package/linux-firmware/linux-firmware.mk
-index 6025436c..2c83e151 100644
+index 86c6402c..8e0babb5 100644
 --- a/package/linux-firmware/linux-firmware.mk
 +++ b/package/linux-firmware/linux-firmware.mk
 @@ -20,6 +20,15 @@ LINUX_FIRMWARE_DIRS += amd-ucode
  LINUX_FIRMWARE_ALL_LICENSE_FILES += LICENSES/LICENSE.amd-ucode
  endif
- 
+
 +ifeq ($(BR2_PACKAGE_LINUX_FIRMWARE_NVIDIA_TEGRA_XUSB),y)
 +LINUX_FIRMWARE_FILES += \
 +	nvidia/tegra124/xusb.bin \
@@ -637,7 +507,7 @@ index 6025436c..2c83e151 100644
  ifeq ($(BR2_PACKAGE_LINUX_FIRMWARE_AMDGPU),y)
  LINUX_FIRMWARE_DIRS += amdgpu
  LINUX_FIRMWARE_ALL_LICENSE_FILES += LICENSES/LICENSE.amdgpu
-@@ -789,9 +798,14 @@ LINUX_FIRMWARE_FILES += \
+@@ -790,9 +799,14 @@ LINUX_FIRMWARE_FILES += \
  	rtl_nic/rtl8106e-2.fw \
  	rtl_nic/rtl8107e-1.fw \
  	rtl_nic/rtl8107e-2.fw \
@@ -652,7 +522,7 @@ index 6025436c..2c83e151 100644
  	rtl_nic/rtl8125d-2.fw \
  	rtl_nic/rtl8168d-1.fw \
  	rtl_nic/rtl8168d-2.fw \
-@@ -807,7 +821,8 @@ LINUX_FIRMWARE_FILES += \
+@@ -808,7 +822,8 @@ LINUX_FIRMWARE_FILES += \
  	rtl_nic/rtl8168h-2.fw \
  	rtl_nic/rtl8402-1.fw \
  	rtl_nic/rtl8411-1.fw \
@@ -660,7 +530,7 @@ index 6025436c..2c83e151 100644
 +	rtl_nic/rtl8411-2.fw \
 +	rtl_nic/rtl9151a-1.fw
  endif
- 
+
  ifeq ($(BR2_PACKAGE_LINUX_FIRMWARE_MARVELL_PRESTERA),y)
 diff --git a/package/lz4/lz4.mk b/package/lz4/lz4.mk
 index 60d321ba..ecefb34c 100644
@@ -674,13 +544,13 @@ index 60d321ba..ecefb34c 100644
 +			PREFIX=/usr -C $(@D)/$(dir)
  	)
  endef
- 
+
 diff --git a/package/ncurses/ncurses.mk b/package/ncurses/ncurses.mk
 index 5e207750..7bd0194d 100644
 --- a/package/ncurses/ncurses.mk
 +++ b/package/ncurses/ncurses.mk
 @@ -155,6 +155,8 @@ HOST_NCURSES_CONF_ENV = \
- 
+
  HOST_NCURSES_CONF_OPTS = \
  	--with-shared \
 +	--enable-overwrite \
@@ -1178,7 +1048,7 @@ index 47a6353f..59a7bb5e 100644
 @@ -153,15 +153,18 @@ PKG_CARGO_ENV += \
  	CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS="false"
  endif
- 
+
 -#
 +# Isolate rustflags from host ~/.cargo/config.toml.
 +PKG_CARGO_RUSTFLAGS = $(addprefix -C link-args=,$(TARGET_LDFLAGS))
@@ -1191,7 +1061,7 @@ index 47a6353f..59a7bb5e 100644
 -		CARGO_TARGET_$(call UPPERCASE,$(RUSTC_TARGET_NAME))_RUSTFLAGS="-Clink-arg=-Wl,--allow-multiple-definition"
 +PKG_CARGO_RUSTFLAGS += -Clink-arg=-Wl,--allow-multiple-definition
  endif
- 
+
 +PKG_CARGO_ENV += \
 +	RUSTFLAGS="$(PKG_CARGO_RUSTFLAGS)"
 +
@@ -1203,7 +1073,7 @@ index 653a2819..411b31c6 100644
 --- a/package/polkit/polkit.mk
 +++ b/package/polkit/polkit.mk
 @@ -19,8 +19,17 @@ POLKIT_LDFLAGS = $(TARGET_NLS_LIBS)
- 
+
  POLKIT_CONF_OPTS = \
  	-Dman=false \
 -	-Dexamples=false \
@@ -1219,17 +1089,17 @@ index 653a2819..411b31c6 100644
 +else
 +POLKIT_CONF_OPTS += -Dsession_tracking=ConsoleKit
 +endif
- 
+
  ifeq ($(BR2_PACKAGE_GOBJECT_INTROSPECTION),y)
  POLKIT_CONF_OPTS += -Dintrospection=true
 diff --git a/package/python-gobject/python-gobject.mk b/package/python-gobject/python-gobject.mk
-index 310cde24..802bc956 100644
+index 6f2271ad..4bafd7fb 100644
 --- a/package/python-gobject/python-gobject.mk
 +++ b/package/python-gobject/python-gobject.mk
 @@ -29,4 +29,15 @@ PYTHON_GOBJECT_CONF_ENV += \
  	_PYTHON_SYSCONFIGDATA_NAME=$(PKG_PYTHON_SYSCONFIGDATA_NAME) \
  	PYTHONPATH=$(PYTHON3_PATH)
- 
+
 +HOST_PYTHON_GOBJECT_DEPENDENCIES = \
 +	host-gobject-introspection \
 +	host-libglib2 \
@@ -1243,13 +1113,13 @@ index 310cde24..802bc956 100644
  $(eval $(meson-package))
 +$(eval $(host-meson-package))
 diff --git a/package/strace/strace.mk b/package/strace/strace.mk
-index a0688939..1e7373c6 100644
+index 8eadb7eb..04c3276f 100644
 --- a/package/strace/strace.mk
 +++ b/package/strace/strace.mk
 @@ -12,6 +12,10 @@ STRACE_LICENSE_FILES = COPYING LGPL-2.1-or-later
  STRACE_CPE_ID_VALID = YES
  STRACE_CONF_OPTS = --enable-mpers=no
- 
+
 +# strace 7.0 does not yet handle the newer io_uring_buf_reg layout
 +# from the toolchain headers, so force its bundled linux UAPI headers.
 +STRACE_CONF_OPTS += --enable-bundled=yes
@@ -1257,107 +1127,40 @@ index a0688939..1e7373c6 100644
  ifeq ($(BR2_PACKAGE_LIBUNWIND),y)
  STRACE_DEPENDENCIES += libunwind
  STRACE_CONF_OPTS += --with-libunwind
-diff --git a/package/systemd/Config.in b/package/systemd/Config.in
-index 4c19a884..bf43d18f 100644
---- a/package/systemd/Config.in
-+++ b/package/systemd/Config.in
-@@ -21,7 +21,7 @@
- 	depends on !BR2_STATIC_LIBS # kmod
- 	depends on BR2_TOOLCHAIN_USES_GLIBC
- 	depends on BR2_TOOLCHAIN_HAS_SSP
--	depends on BR2_TOOLCHAIN_HEADERS_AT_LEAST_5_4
-+	depends on BR2_TOOLCHAIN_HEADERS_AT_LEAST_5_10
- 	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_8
- 	depends on BR2_HOST_GCC_AT_LEAST_8 # host-systemd
- 	select BR2_ROOTFS_MERGED_USR
-@@ -55,11 +55,11 @@
- 	  an elaborate transactional dependency-based service control
- 	  logic.  It can work as a drop-in replacement for sysvinit.
- 
--	  Kernel versions below 5.7 ("recommended baseline") have
-+	  Kernel versions below 5.14 ("recommended baseline") have
- 	  significant gaps in functionality and are not recommended
- 	  for use with this version of systemd.
- 
--	  Systemd requires a Linux kernel >= 5.4 with the following
-+	  Systemd requires a Linux kernel >= 5.10 with the following
- 	  options enabled:
- 
- 	  - CONFIG_DEVTMPFS
 diff --git a/package/systemd/systemd.hash b/package/systemd/systemd.hash
-index e96d3ba7..2b05207c 100644
+index 2bc539d6..2b05207c 100644
 --- a/package/systemd/systemd.hash
 +++ b/package/systemd/systemd.hash
 @@ -1,5 +1,5 @@
  # sha256 locally computed
--sha256  6bd311c25f00d634ae3b4544d582e27df0d4166e6ba3d403b18b3129d7f44cae  systemd-258.7.tar.gz
+-sha256  116432ee9dce9bfef4c7da7963c6de41899ab44197f2876ee99545707a5c7c1f  systemd-262.2.tar.gz
 +sha256  6aa77506c0644aa67f940a48e3d3a7368601f787e4f249139516d353f107bcab  systemd-262.tar.gz
  sha256  ac4985facb553559981f507982444d779115e3e3a4c8b7847ae956198490c1b3  LICENSE.GPL2
  sha256  6d9bb3b7fc818a8facc4cc296060a0883fef8710d6498f86165335846e82ee9d  LICENSE.LGPL2.1
  sha256  c9e7bf5b7c243c719b8b43c36158effb9b54c5e80abc9d82e4b2d4b2a4aa64ad  LICENSES/alg-sha1-public-domain.txt
-@@ -13,4 +13,4 @@ sha256  8a6fc0879cecc0b96bf4c08159b9d733bf0f15fcf32879aec98c4ffd05424554  LICENS
- sha256  b85dcd3e453d05982552c52b5fc9e0bdd6d23c6f8e844b984a88af32570b0cc0  LICENSES/MIT.txt
- sha256  2a98749f6bec00dfaed86fa9c1edea871aaae4f11ee4d100b671aaf4ce353a73  LICENSES/murmurhash2-public-domain.txt
- sha256  1a7adaa2c86cedfd6c7f5c0c7c72fd6d3e02cd0c9593f21fdb53c89bb2b130ec  LICENSES/OFL-1.1.txt
--sha256  bce1d2e9bad517b493168b37604c5d02a7fb638b4d1b9fc730adafa06c603456  LICENSES/README.md
-+sha256  a817486a61df66ef79f96032763c861abd0edf4199cf39a7b1515a7e29f6e6d0  LICENSES/README.md
 diff --git a/package/systemd/systemd.mk b/package/systemd/systemd.mk
-index 3223915d..07f8f700 100644
+index f5fa0920..3a407c9d 100644
 --- a/package/systemd/systemd.mk
 +++ b/package/systemd/systemd.mk
-@@ -19,7 +19,7 @@
+@@ -21,7 +21,7 @@
  # - Diff sysusers.d with the previous version
  # - Diff factory/etc/nsswitch.conf with the previous version
  #   (details are often sprinkled around in README and manpages)
--SYSTEMD_VERSION = 258.7
+-SYSTEMD_VERSION = 262.2
 +SYSTEMD_VERSION = 262
  SYSTEMD_SITE = $(call github,systemd,systemd,v$(SYSTEMD_VERSION))
  SYSTEMD_LICENSE = \
  	LGPL-2.1+, \
-@@ -95,8 +95,6 @@
- 	-Dsulogin-path=/usr/sbin/sulogin \
- 	-Dsystem-gid-max=999 \
- 	-Dsystem-uid-max=999 \
--	-Dsysvinit-path= \
--	-Dsysvrcnd-path= \
- 	-Dtests=false \
- 	-Dfuzz-tests=false \
- 	-Dinstall-tests=false \
-@@ -174,22 +172,11 @@
- SYSTEMD_CONF_OPTS += -Delfutils=disabled
- endif
- 
--ifeq ($(BR2_PACKAGE_IPTABLES),y)
--SYSTEMD_DEPENDENCIES += iptables
--SYSTEMD_CONF_OPTS += -Dlibiptc=enabled
--else
--SYSTEMD_CONF_OPTS += -Dlibiptc=disabled
--endif
--
--# Both options can't be selected at the same time so prefer libidn2
- ifeq ($(BR2_PACKAGE_LIBIDN2),y)
- SYSTEMD_DEPENDENCIES += libidn2
--SYSTEMD_CONF_OPTS += -Dlibidn2=enabled -Dlibidn=disabled
--else ifeq ($(BR2_PACKAGE_LIBIDN),y)
--SYSTEMD_DEPENDENCIES += libidn
--SYSTEMD_CONF_OPTS += -Dlibidn=enabled -Dlibidn2=disabled
--else
--SYSTEMD_CONF_OPTS += -Dlibidn=disabled -Dlibidn2=disabled
-+SYSTEMD_CONF_OPTS += -Dlibidn2=enabled
-+else
-+SYSTEMD_CONF_OPTS += -Dlibidn2=disabled
- endif
- 
- ifeq ($(BR2_PACKAGE_LIBSECCOMP),y)
-@@ -538,7 +525,6 @@
- 
+@@ -538,7 +538,7 @@ endif
+
  ifeq ($(BR2_PACKAGE_SYSTEMD_POLKIT),y)
  SYSTEMD_CONF_OPTS += -Dpolkit=enabled
 -SYSTEMD_DEPENDENCIES += polkit
++# polkit uses logind and therefore builds after systemd.
+ SYSTEMD_POLKIT_USER = - - empower -1 * - - - Privileged access to polkit actions
  else
  SYSTEMD_CONF_OPTS += -Dpolkit=disabled
- endif
-@@ -774,9 +760,9 @@
+@@ -780,9 +780,9 @@ define SYSTEMD_INSTALL_SERVICE_TTY
  	fi; \
  	if [ $(call qstrip,$(BR2_TARGET_GENERIC_GETTY_BAUDRATE)) -gt 0 ] ; \
  	then \
@@ -1370,27 +1173,6 @@ index 3223915d..07f8f700 100644
  		$(SED) 's/115200/$(BR2_TARGET_GENERIC_GETTY_BAUDRATE),115200/' $(TARGET_DIR)/lib/systemd/system/container-getty@.service; \
  	fi
  endef
-@@ -967,7 +953,6 @@
- 	-Dglib=disabled \
- 	-Dlibarchive=disabled \
- 	-Dacl=disabled \
--	-Dsysvinit-path='' \
- 	-Dinitrd=false \
- 	-Dxdg-autostart=false \
- 	-Dkernel-install=false \
-@@ -982,12 +967,10 @@
- 	-Dlibcryptsetup=disabled \
- 	-Dlibcryptsetup-plugins=disabled \
- 	-Delfutils=disabled \
--	-Dlibiptc=disabled \
- 	-Dapparmor=disabled \
- 	-Daudit=disabled \
- 	-Dxenctrl=disabled \
- 	-Dlibidn2=disabled \
--	-Dlibidn=disabled \
- 	-Dseccomp=disabled \
- 	-Dxkbcommon=disabled \
- 	-Dbzip2=disabled \
 diff --git a/package/upower/upower.hash b/package/upower/upower.hash
 index cabce1f5..ba1130e0 100644
 --- a/package/upower/upower.hash
@@ -1414,38 +1196,14 @@ index 49aac8c7..5c3d2863 100644
  UPOWER_SITE = https://gitlab.freedesktop.org/upower/upower/-/archive/v$(UPOWER_VERSION)
  UPOWER_LICENSE = GPL-2.0+
 diff --git a/package/usbguard/Config.in b/package/usbguard/Config.in
-index 254209ff..0da44558 100644
+index 7f9a95ad..bb35cb3d 100644
 --- a/package/usbguard/Config.in
 +++ b/package/usbguard/Config.in
-@@ -3,12 +3,16 @@ config BR2_PACKAGE_USBGUARD
- 	depends on BR2_PACKAGE_PROTOBUF_ARCH_SUPPORTS # protobuf
- 	depends on BR2_INSTALL_LIBSTDCPP # protobuf
- 	depends on BR2_TOOLCHAIN_HAS_THREADS # libqb, protobuf
+@@ -8,0 +9,2 @@ config BR2_PACKAGE_USBGUARD
 +	depends on BR2_USE_MMU # polkit
-+	depends on BR2_USE_WCHAR # polkit
- 	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_8 # protobuf, C++17 filesystem
- 	depends on !BR2_STATIC_LIBS # libqb, protobuf
 +	depends on !BR2_OPTIMIZE_FAST # polkit
- 	depends on !BR2_TOOLCHAIN_HAS_GCC_BUG_64735 # std::future
- 	select BR2_PACKAGE_PROTOBUF
- 	select BR2_PACKAGE_LIBQB
- 	select BR2_PACKAGE_LIBSODIUM if !BR2_PACKAGE_LIBGCRYPT && !BR2_PACKAGE_LIBOPENSSL
+@@ -12,0 +15 @@ config BR2_PACKAGE_USBGUARD
 +	select BR2_PACKAGE_POLKIT
- 	help
- 	  The USBGuard software framework
- 
-@@ -18,9 +22,9 @@ config BR2_PACKAGE_USBGUARD
- 
- 	  https://usbguard.github.io/
- 
--comment "usbguard needs a toolchain w/ C++, threads, dynamic library, gcc >= 8"
-+comment "usbguard needs a toolchain w/ C++, threads, wchar, dynamic library, gcc >= 8"
- 	depends on !BR2_INSTALL_LIBSTDCPP || !BR2_TOOLCHAIN_HAS_THREADS \
--		|| BR2_STATIC_LIBS || !BR2_TOOLCHAIN_GCC_AT_LEAST_8
-+		|| !BR2_USE_WCHAR || BR2_STATIC_LIBS || !BR2_TOOLCHAIN_GCC_AT_LEAST_8
- 	depends on BR2_PACKAGE_PROTOBUF_ARCH_SUPPORTS
- 
- comment "usbguard needs a toolchain not affected by GCC bug 64735"
 diff --git a/package/usbguard/usbguard.mk b/package/usbguard/usbguard.mk
 index 5f6672d4..1fdbf15f 100644
 --- a/package/usbguard/usbguard.mk
@@ -1459,10 +1217,10 @@ index 5f6672d4..1fdbf15f 100644
 +	--with-dbus \
 +	--with-polkit \
  	--disable-umockdev
- 
+
 -USBGUARD_DEPENDENCIES += libqb protobuf
 +USBGUARD_DEPENDENCIES += dbus libqb polkit protobuf
- 
+
  ifeq ($(BR2_PACKAGE_LIBSODIUM),y)
  USBGUARD_CONF_OPTS += --with-crypto-library=sodium
 diff --git a/package/x11r7/xlib_libxcvt/xlib_libxcvt.mk b/package/x11r7/xlib_libxcvt/xlib_libxcvt.mk
@@ -1471,7 +1229,7 @@ index 428553a1..20fdb353 100644
 +++ b/package/x11r7/xlib_libxcvt/xlib_libxcvt.mk
 @@ -12,3 +12,4 @@ XLIB_LIBXCVT_LICENSE_FILES = COPYING
  XLIB_LIBXCVT_INSTALL_STAGING = YES
- 
+
  $(eval $(meson-package))
 +$(eval $(host-meson-package))
 diff --git a/package/x11r7/xwayland/xwayland.mk b/package/x11r7/xwayland/xwayland.mk
@@ -1495,7 +1253,7 @@ index f4102e3b..dd61bc37 100755
 @@ -64,8 +64,12 @@ mk_tar_gz() {
               --format=posix --pax-option="${pax_options}" --mode='go=u,go-w' \
               -T "${tmp}.sorted" >"${tmp}.tar"
- 
+
 -    # Compress the archive
 -    gzip -6 -n <"${tmp}.tar" >"${out}"
 +    # Compress the archive in the same format as the original tarball
@@ -1504,13 +1262,13 @@ index f4102e3b..dd61bc37 100755
 +    xz) xz -6 -T1 <"${tmp}.tar" >"${out}";;
 +    *)  gzip -6 -n <"${tmp}.tar" >"${out}";;
 +    esac
- 
+
      rm -f "${tmp}"{.list,.sorted,.tar}
- 
+
 @@ -77,8 +81,14 @@ post_process_unpack() {
      local tarball="${2}"
      local one_file
- 
+
 +    if xz -t "${tarball}" 2>/dev/null; then
 +        post_process_compression=xz
 +    else
@@ -1540,39 +1298,5 @@ index 2acaa63e..f6fe5686 100755
      fi
 +    echo "${path}/${patch}" >> ${builddir}/.applied_patches_list
  }
- 
+
  function scan_patchdir {
-diff --git a/system/Config.in b/system/Config.in
-index f4788cd7..8d80d04d 100644
---- a/system/Config.in
-+++ b/system/Config.in
-@@ -123,24 +123,24 @@
- 	depends on BR2_TOOLCHAIN_USES_GLIBC
- 	depends on BR2_TOOLCHAIN_HAS_SSP
- 	depends on BR2_TOOLCHAIN_HAS_THREADS
--	depends on BR2_TOOLCHAIN_HEADERS_AT_LEAST_5_4
-+	depends on BR2_TOOLCHAIN_HEADERS_AT_LEAST_5_10
- 	depends on BR2_TOOLCHAIN_GCC_AT_LEAST_8
- 	depends on BR2_HOST_GCC_AT_LEAST_8
- 	select BR2_PACKAGE_SYSTEMD
- 	select BR2_PACKAGE_SKELETON_INIT_SYSTEMD if BR2_ROOTFS_SKELETON_DEFAULT
- 
--comment "systemd needs a glibc toolchain w/ SSP, headers >= 5.4, host and target gcc >= 8"
-+comment "systemd needs a glibc toolchain w/ SSP, headers >= 5.10, host and target gcc >= 8"
- 	depends on BR2_PACKAGE_SYSTEMD_ARCH_SUPPORTS
- 	depends on BR2_USE_MMU
- 	depends on !BR2_TOOLCHAIN_USES_GLIBC || \
- 		!BR2_TOOLCHAIN_HAS_SSP || \
--		!BR2_TOOLCHAIN_HEADERS_AT_LEAST_5_4 || \
-+		!BR2_TOOLCHAIN_HEADERS_AT_LEAST_5_10 || \
- 		!BR2_TOOLCHAIN_GCC_AT_LEAST_8 || \
- 		!BR2_HOST_GCC_AT_LEAST_8
- 
--comment "systemd highly recommends Linux >= 5.7"
-+comment "systemd highly recommends Linux >= 5.14"
- 	depends on BR2_INIT_SYSTEMD
--	depends on !BR2_TOOLCHAIN_HEADERS_AT_LEAST_5_7
-+	depends on !BR2_TOOLCHAIN_HEADERS_AT_LEAST_5_14
- 
- comment "Special purpose (read help)"
- 
