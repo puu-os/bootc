@@ -144,8 +144,8 @@ overlay_key=$(cd "${scratch}" && "${state[@]}" key --path overlay)
 input_key=$("${state[@]}" "${input_args[@]}" --value "overlay=${overlay_key}")
 configuration_key=$("${state[@]}" key --path "${BOARD_DIR}/.config")
 
-packages=(python3 "${PWD}/scripts/package-invalidate.py")
-"${packages[@]}" prepare --root "${external_dir}" --board "${BOARD_DIR}" \
+packages=(python3 "${PWD}/scripts/package-state.py")
+"${packages[@]}" prepare --root "${PWD}" --board "${BOARD_DIR}" \
   --source "${BUILDROOT_SRC_DIR}" -- "${make_args[@]}"
 
 build_tree=$("${state[@]}" build-tree "${BOARD_DIR}")
@@ -255,6 +255,6 @@ build_key=$("${state[@]}" key --value "inputs=${input_key}" --value "packages=${
 "${state[@]}" save "${state_dir}/configure.json" --key "${configure_key}" --path "${BOARD_DIR}/.config"
 printf '%s\n' "${kernel_key}" > "${state_dir}/linux.key.tmp"
 mv "${state_dir}/linux.key.tmp" "${state_dir}/linux.key"
-"${packages[@]}" commit --root "${external_dir}" --board "${BOARD_DIR}" \
+"${packages[@]}" commit --root "${PWD}" --board "${BOARD_DIR}" \
   --source "${BUILDROOT_SRC_DIR}" -- "${make_args[@]}"
 "${state[@]}" save "${state_dir}/build.json" --key "${build_key}" "${outputs[@]}"
