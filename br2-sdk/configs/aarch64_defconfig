@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) Opinsys Oy 2026
-# Toolchain SDK configuration for x86_64.
+# Copyright (C) 2024-2026 Jarkko Sakkinen <jarkko@kernel.org>
+#
+# Toolchain-only SDK for aarch64. Built from the pristine Buildroot
+# tarball (no tpmdd patch) and cached as an external toolchain.
 
-BR2_x86_64=y
-BR2_TOOLCHAIN_BUILDROOT_VENDOR="puu"
+BR2_aarch64=y
+BR2_TOOLCHAIN_BUILDROOT_VENDOR="tpmdd"
 BR2_KERNEL_HEADERS_7_1=y
 BR2_BINUTILS_VERSION_2_46_X=y
 BR2_GCC_VERSION_15_X=y
