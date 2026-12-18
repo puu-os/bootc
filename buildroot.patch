@@ -1246,6 +1246,22 @@ index 02a21b96..cc316b47 100644
  else
  XWAYLAND_CONF_OPTS += -Dglx=false
  endif
+diff --git a/support/download/git b/support/download/git
+index fdc00607..fa9d65af 100755
+--- a/support/download/git
++++ b/support/download/git
+@@ -132,6 +132,11 @@ fi
+
+ _git remote set-url origin "'${uri}'"
+
++# Point HEAD away from the unborn default branch. Git 2.29+ refuses to
++# fetch into a checked-out branch, so 'cset:cset' never creates
++# refs/heads/<cset> for names such as master.
++_git symbolic-ref HEAD refs/heads/buildroot-dl
++
+ printf "Fetching all references\n"
+ _git fetch "${@}" origin
+ _git fetch "${@}" origin -t -f
 diff --git a/support/download/helpers b/support/download/helpers
 index f4102e3b..dd61bc37 100755
 --- a/support/download/helpers
