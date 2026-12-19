@@ -9,7 +9,7 @@ set -euo pipefail
 : "${HOST_DIR:?HOST_DIR must be set by Buildroot}"
 : "${BINARIES_DIR:?BINARIES_DIR must be set by Buildroot}"
 : "${BR2_EXTERNAL_PUU_PATH:?BR2_EXTERNAL_PUU_PATH must be set by Buildroot}"
-PUU_ARCH="${2:?arch argument must be set (amd64 or arm64)}"
+PUU_ARCH="${2:?arch argument must be set (x64 or arm64)}"
 : "${PUU_COSIGN_KEYS?PUU_COSIGN_KEYS must be set (empty for unsigned builds)}"
 
 # shellcheck source=br2-external/board/puu/image-lib.sh
@@ -254,7 +254,7 @@ chmod 0440 \
   "${TARGET_DIR}/etc/sudoers.d/10-puu-wheel" \
   "${TARGET_DIR}/usr/share/puu/live/sudoers-nopasswd"
 
-if [ "${PUU_ARCH}" = amd64 ] && [ ! -e "${TARGET_DIR}/lib64" ]; then
+if [ "${PUU_ARCH}" = x64 ] && [ ! -e "${TARGET_DIR}/lib64" ]; then
   ln -s lib "${TARGET_DIR}/lib64"
 fi
 

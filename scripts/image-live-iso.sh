@@ -9,7 +9,7 @@ set -euo pipefail
 : "${BINARIES_DIR:?BINARIES_DIR must be set by Buildroot}"
 : "${HOST_DIR:?HOST_DIR must be set by Buildroot}"
 : "${BR2_EXTERNAL_PUU_PATH:?BR2_EXTERNAL_PUU_PATH must be set by Buildroot}"
-: "${PUU_ARCH:?PUU_ARCH must be set (amd64 or arm64)}"
+: "${PUU_ARCH:?PUU_ARCH must be set (x64 or arm64)}"
 : "${SOURCE_DATE_EPOCH:?SOURCE_DATE_EPOCH must be set by Buildroot}"
 export SOURCE_DATE_EPOCH TZ=UTC
 export PATH="${HOST_DIR}/bin:${HOST_DIR}/sbin:${PATH}"

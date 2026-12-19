@@ -39,7 +39,8 @@ write_cosign_public_key() {
 init_puu_arch() {
   local arch="${1:-${PUU_ARCH:-}}"
   case "${arch}" in
-    amd64)
+    x64)
+      PUU_OCI_ARCH=amd64
       PUU_TARGET_ARCH=x86_64
       PUU_KERNEL_IMAGE=bzImage
       PUU_SERIAL_TTY=ttyS0
@@ -50,6 +51,7 @@ init_puu_arch() {
       PUU_CMDLINE_EXTRA=" console=ttyS0,115200n8"
       ;;
     arm64)
+      PUU_OCI_ARCH=arm64
       PUU_TARGET_ARCH=aarch64
       PUU_KERNEL_IMAGE=Image
       PUU_SERIAL_TTY=

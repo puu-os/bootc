@@ -18,7 +18,7 @@ Puu OS is in development. Updates may break compatibility.
 
 On Linux, build an unsigned image for an x86-64 machine:
 
-    make build BOARD=puu_amd64 PUU_COSIGN_KEYS=
+    make build BOARD=puu_x64 PUU_COSIGN_KEYS=
 
 For ARM64, use `BOARD=puu_arm64` instead. `PUU_COSIGN_KEYS` must be set.
 Leave it empty for an unsigned build or set it to a colon-separated list of
@@ -28,6 +28,7 @@ which defaults to `quay.io/puu/puu:gnome`.
 The build writes the live ISO, the OCI archive `image.tar` and its metadata
 `image.manifest` to `build/<BOARD>/images/`. Signed builds also write the
 signed image to `image.signed/` and the public keys to `cosign/`.
+The x64 board uses `linux/amd64` for OCI images and `amd64` for Kubernetes.
 
 To build both images in Docker, run:
 
@@ -42,7 +43,7 @@ To write the existing ISO to a USB drive, replace `/dev/sdX` with the whole
 drive. This **overwrites its contents**. Boot the target machine from the
 USB drive when the command finishes.
 
-    make burn BOARD=puu_amd64 DEVICE=/dev/sdX
+    make burn BOARD=puu_x64 DEVICE=/dev/sdX
 
 ## Services
 

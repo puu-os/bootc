@@ -9,7 +9,7 @@ set -euo pipefail
 : "${BINARIES_DIR:?BINARIES_DIR must be set by Buildroot}"
 : "${HOST_DIR:?HOST_DIR must be set by Buildroot}"
 : "${BR2_EXTERNAL_PUU_PATH:?BR2_EXTERNAL_PUU_PATH must be set by Buildroot}"
-: "${PUU_ARCH:?PUU_ARCH must be set (amd64 or arm64)}"
+: "${PUU_ARCH:?PUU_ARCH must be set (x64 or arm64)}"
 : "${SOURCE_DATE_EPOCH:?SOURCE_DATE_EPOCH must be set by Buildroot}"
 export SOURCE_DATE_EPOCH TZ=UTC
 export PATH="${HOST_DIR}/bin:${HOST_DIR}/sbin:${PATH}"
@@ -22,7 +22,7 @@ init_puu_arch "${PUU_ARCH}"
 state_helper="${script_dir}/state.py"
 state="${BINARIES_DIR}/.image-live-rootfs.state"
 rootfs="${BINARIES_DIR}/rootfs.squashfs"
-oci_source="${BINARIES_DIR}/rootfs-oci-latest-${PUU_ARCH}-linux.oci-image.tar"
+oci_source="${BINARIES_DIR}/rootfs-oci-latest-${PUU_OCI_ARCH}-linux.oci-image.tar"
 output="${BINARIES_DIR}/rootfs-live.squashfs"
 machine_src="${PUU_OVERLAY_DIR:-${script_dir}/../overlay}/usr/share/puu/live/machine.yaml"
 oci_digest=$(python3 "${state_helper}" oci-digest "${oci_source}")
