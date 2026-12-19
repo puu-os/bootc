@@ -27,7 +27,7 @@ flatpak_snapshot_input_key() (
 )
 
 flatpak_snapshot_init() {
-  : "${PUU_ARCH:?PUU_ARCH must be set (amd64 or arm64)}"
+  : "${PUU_ARCH:?PUU_ARCH must be set (x64 or arm64)}"
   init_puu_arch "${PUU_ARCH}"
   local repo_root external_dir manifest_refs
   repo_root=$(cd "${BASH_SOURCE%/*}/.." && pwd)

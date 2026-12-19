@@ -8,7 +8,7 @@ set -euo pipefail
 : "${BINARIES_DIR:?BINARIES_DIR must be set by Buildroot}"
 : "${HOST_DIR:?HOST_DIR must be set by Buildroot}"
 : "${BR2_EXTERNAL_PUU_PATH:?BR2_EXTERNAL_PUU_PATH must be set by Buildroot}"
-: "${PUU_ARCH:?PUU_ARCH must be set (amd64 or arm64)}"
+: "${PUU_ARCH:?PUU_ARCH must be set (x64 or arm64)}"
 : "${PUU_COSIGN_KEYS?PUU_COSIGN_KEYS must be set (empty for unsigned builds)}"
 : "${SOURCE_DATE_EPOCH:?SOURCE_DATE_EPOCH must be set by Buildroot}"
 export SOURCE_DATE_EPOCH TZ=UTC
@@ -21,7 +21,7 @@ init_puu_arch "${PUU_ARCH}"
 
 state_helper="${BASH_SOURCE%/*}/state.py"
 state="${BINARIES_DIR}/.image-sign.state"
-oci_source="${BINARIES_DIR}/rootfs-oci-latest-${PUU_ARCH}-linux.oci-image.tar"
+oci_source="${BINARIES_DIR}/rootfs-oci-latest-${PUU_OCI_ARCH}-linux.oci-image.tar"
 image_ref=latest
 puu_version="${PUU_VERSION:-1}"
 target_imgref="${PUU_TARGET_IMGREF:-quay.io/puu/puu:${PUU_VARIANT:-gnome}}"

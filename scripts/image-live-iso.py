@@ -27,7 +27,7 @@ FAT_CONFIG = '''image efi.img {
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--arch", choices=("amd64", "arm64"), required=True)
+    parser.add_argument("--arch", choices=("x64", "arm64"), required=True)
     parser.add_argument("--epoch", type=int, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--cmdline", required=True)
