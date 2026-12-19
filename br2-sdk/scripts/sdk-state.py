@@ -61,9 +61,11 @@ def main() -> None:
         parser.error(f"SDK configuration does not target {args.arch}")
     if config.get("BR2_REPRODUCIBLE") != "y":
         parser.error("SDK requires BR2_REPRODUCIBLE=y")
+    if config.get("BR2_PACKAGE_HOST_LLD") != "y":
+        parser.error("SDK requires BR2_PACKAGE_HOST_LLD=y")
 
     manifest = {
-        "recipe": 1,  # Bump when changing how the SDK is built.
+        "recipe": 2,  # Bump when changing how the SDK is built.
         "buildroot_version": os.environ["BUILDROOT_VERSION"],
         "buildroot_sha256": os.environ["BUILDROOT_HASH"],
         "source_date_epoch": os.environ["SOURCE_DATE_EPOCH"],

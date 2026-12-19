@@ -140,6 +140,7 @@ Git before building or they will be left out.
 
 Each board selects its [toolchain](br2-sdk/configs) automatically. Run
 `make sdk-x86_64` or `make sdk-aarch64` to prepare one, or `make sdk` for both.
+Both SDKs include GCC, LLVM, Clang and LLD. Board builds use GCC by default.
 
 Native and container builds share `~/.cache/br2-sdk` by default. It contains
 Buildroot sources and package downloads in `download/buildroot/`, compiler

@@ -64,6 +64,8 @@ if [[ ! -d "$entry" ]]; then
   rm -rf "$work/build"
   "${sdk_make[@]}" -s O="$work/build" defconfig BR2_DEFCONFIG="$work/defconfig"
   cmp "$work/config/.config" "$work/build/.config"
+  # Buildroot has no host-only Clang option. Build it before SDK finalization.
+  "${sdk_make[@]}" O="$work/build" host-clang
   # Normalize just the SDK tarball, not package downloads or extraction.
   "${sdk_make[@]}" O="$work/build" \
     --eval="sdk: private export TAR_OPTIONS = --sort=name --mtime=@$SOURCE_DATE_EPOCH" sdk
