@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import argparse
 import bisect
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
@@ -266,6 +266,38 @@ class MakeScanner:
             opaque,
         )
 
+    @staticmethod
+    def prefixed(names: Sequence[str], prefix: str) -> Iterator[str]:
+        """Yield the contiguous prefix matches in a sorted sequence."""
+        start = bisect.bisect_left(names, prefix)
+        for index in range(start, len(names)):
+            name = names[index]
+            if not name.startswith(prefix):
+                break
+            yield name
+
+    @classmethod
+    def package_definitions(
+        cls,
+        prefix: str,
+        package_prefixes: Sequence[str],
+        variables: Mapping[str, MakeVariable],
+        universe: Sequence[str],
+    ) -> dict[str, str]:
+        stem = f"{prefix}_"
+        # A longer package prefix owns its own definitions, e.g. LINUX_TOOLS_.
+        excluded = (
+            f"{stem}FINAL_",
+            *(f"{other}_" for other in cls.prefixed(package_prefixes, stem)),
+        )
+        return {
+            key: variables[key].value
+            for key in cls.prefixed(universe, stem)
+            if key in variables
+            and not key.startswith(excluded)
+            and not key.endswith(("_DEPENDENCIES", "_RDEPENDENCIES"))
+        }
+
     @classmethod
     def helper_inputs(
         cls,
@@ -293,10 +325,7 @@ class MakeScanner:
             prefixes: frozenset[str], suffixes: frozenset[str]
         ) -> None:
             for pfx in prefixes:
-                position = bisect.bisect_left(universe, pfx)
-                while position < len(universe) and universe[position].startswith(pfx):
-                    queue.append((universe[position], (), 0, True))
-                    position += 1
+                queue.extend((item, (), 0, True) for item in cls.prefixed(universe, pfx))
             for sfx in suffixes:
                 matches = suffix_cache.get(sfx)
                 if matches is None:
@@ -561,17 +590,24 @@ class PackageCollector:
         return [*make_args, "-C", str(source), f"O={board}", f"BR2_EXTERNAL={external}"], overrides
 
     @staticmethod
-    def read_recipe(directory: Path, name: str, info: dict[str, object]) -> Recipe:
+    def read_recipe(
+        directory: Path,
+        name: str,
+        info: dict[str, object],
+        package_prefixes: Sequence[str],
+        variables: Mapping[str, MakeVariable],
+        universe: Sequence[str],
+    ) -> Recipe:
         with (directory / f"{name}.json").open(encoding="utf-8") as source:
             data = json.load(source)
         if not isinstance(data, dict) or data.pop("info", None) != {name: info}:
             raise ValueError(f"inconsistent package metadata: {name}")
-        for field in ("expanded", "raw", "hooks", "definitions"):
+        for field in ("expanded", "raw", "hooks"):
             if not isinstance(data.get(field), dict):
                 raise ValueError(f"missing bounded {field} metadata: {name}")
         if not all(
             isinstance(value, str)
-            for field in ("expanded", "raw", "definitions")
+            for field in ("expanded", "raw")
             for value in data[field].values()
         ):
             raise ValueError(f"invalid bounded inputs: {name}")
@@ -581,6 +617,9 @@ class PackageCollector:
             for hooks in data["hooks"].values()
         ):
             raise ValueError(f"invalid hook metadata: {name}")
+        data["definitions"] = MakeScanner.package_definitions(
+            data["prefix"], package_prefixes, variables, universe
+        )
         return cast(Recipe, data)
     @classmethod
     def collect(
@@ -623,6 +662,9 @@ class PackageCollector:
             or not globals_data.get("BR2_VERSION")
         ):
             raise ValueError("invalid Buildroot global metadata")
+        package_prefixes = sorted(globals_data.pop("PUU_STATE_PACKAGE_PREFIXES").split())
+        if not package_prefixes or not all(_NAME_RE.fullmatch(p) for p in package_prefixes):
+            raise ValueError("invalid Buildroot package prefixes")
         download = Path(globals_data["DL_DIR"]).resolve() if globals_data.get("DL_DIR") else None
         normalize = cls.normalizer(root, external, board, source, download)
         variables = cls.read_variables(directory / "raw-definitions.jsonl")
@@ -662,7 +704,7 @@ class PackageCollector:
         dependency_metadata: dict[str, dict[str, object]] = {}
         for name in sorted(names, key=lambda name: (name == "linux", name)):
             info = upstream.pop(name)
-            data = cls.read_recipe(directory, name, info)
+            data = cls.read_recipe(directory, name, info, package_prefixes, variables, universe)
             dependencies = info["dependencies"]
             pkgdir = info.get("package_dir")
             if not isinstance(pkgdir, str) or not pkgdir:

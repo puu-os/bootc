@@ -26,7 +26,7 @@ PUU_STATE_HOOK_FIELDS := $(foreach step,DOWNLOAD EXTRACT RSYNC PATCH PREPARE \
 PUU_STATE_GLOBAL_FIELDS := BR2_VERSION BR2_VERSION_EPOCH SOURCE_DATE_EPOCH \
 	SDK_INSTALL_DIR SDK_ARCHIVE_SHA256 GNU_TARGET_NAME GNU_HOST_NAME \
 	TARGET_DIR HOST_DIR STAGING_DIR BUILD_DIR BASE_DIR BASE_TARGET_DIR PER_PACKAGE_DIR \
-	BINARIES_DIR CONFIG_DIR DL_DIR \
+	BINARIES_DIR CONFIG_DIR DL_DIR PUU_STATE_PACKAGE_PREFIXES \
 	ARCH SUBARCH ABI GCC_TARGET_ARCH GCC_TARGET_ABI GCC_TARGET_CPU GCC_TARGET_FPU \
 	TARGET_ABI TARGET_CPU TARGET_CC TARGET_CXX TARGET_LD TARGET_AR TARGET_AS \
 	TARGET_CFLAGS TARGET_CXXFLAGS TARGET_CPPFLAGS TARGET_LDFLAGS TARGET_FCFLAGS \
@@ -36,9 +36,8 @@ PUU_STATE_GLOBAL_FIELDS := BR2_VERSION BR2_VERSION_EPOCH SOURCE_DATE_EPOCH \
 	KEEP_PYTHON_PY_FILES PACKAGES_BUSYBOX_CONFIG_FIXUPS PACKAGES_LINUX_CONFIG_FIXUPS \
 	PACKAGES_SELINUX_MODULES PACKAGES_SELINUX_EXTRA_MODULES_DIRS
 
-PUU_STATE_PACKAGE_PREFIXES := $(sort $(foreach pkg,$(PACKAGES_ALL),$(call UPPERCASE,$(pkg))))
+PUU_STATE_PACKAGE_PREFIXES := $(foreach pkg,$(PACKAGES_ALL),$(call UPPERCASE,$(pkg)))
 PUU_STATE_VARIABLE_NAMES := $(sort $(foreach v,$(.VARIABLES),$(if $(filter-out environment% default automatic,$(origin $(v))),$(v))))
-puu-state-definition-names = $(sort $(filter-out $(1)_FINAL_% %_DEPENDENCIES %_RDEPENDENCIES $(addsuffix _%,$(filter $(1)_%,$(PUU_STATE_PACKAGE_PREFIXES))),$(filter $(1)_%,$(PUU_STATE_VARIABLE_NAMES))))
 
 # Keep each definition on its own JSON line. Running clean-json over the
 # entire Make database would allocate several full copies of the output.
@@ -56,8 +55,6 @@ $(file >$(PUU_PACKAGE_STATE_DIR)/$(1).json,$(call clean-json,{ \
 		"$(field)": $(call mk-json-str,$($(call UPPERCASE,$(1))_$(field))),) }$(comma) \
 	"raw": { $(foreach field,$(PUU_STATE_COMMAND_FIELDS) $(PUU_STATE_HOOK_FIELDS), \
 		"$(field)": $(call mk-json-str,$(value $(call UPPERCASE,$(1))_$(field))),) }$(comma) \
-	"definitions": { $(foreach variable,$(call puu-state-definition-names,$(call UPPERCASE,$(1))), \
-		"$(variable)": $(call mk-json-str,$(value $(variable))),) }$(comma) \
 	"hooks": { $(foreach field,$(PUU_STATE_HOOK_FIELDS), \
 		"$(field)": { $(foreach hook,$($(call UPPERCASE,$(1))_$(field)), \
 			$(call mk-json-str,$(hook)): $(call mk-json-str,$(value $(hook))),) },) } \
@@ -80,5 +77,7 @@ puu-package-state:
 			[$(call mk-json-str,$(PUU_STATE_VAR))$(comma)\
 			"$(flavor $(PUU_STATE_VAR))"$(comma)\
 			$(call mk-json-str,$(value $(PUU_STATE_VAR)))]$(sep)))
-	$(foreach pkg,$(sort $(foreach p,$(PACKAGES) $(TARGETS_ROOTFS),$(p) $($(call UPPERCASE,$(p))_FINAL_RECURSIVE_DEPENDENCIES))),$(if $(filter target host,$($(call UPPERCASE,$(pkg))_TYPE)),$(call puu-state-package,$(pkg))))
+	$(foreach pkg,$(sort $(SHOW_INFO_PACKAGES)),\
+		$(if $(filter target host,$($(call UPPERCASE,$(pkg))_TYPE)),\
+			$(call puu-state-package,$(pkg))))
 	@:
