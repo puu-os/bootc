@@ -47,9 +47,13 @@ endif
 endif
 
 ifneq ($(filter build,$(MAKECMDGOALS)),)
-ifeq ($(origin PUU_COSIGN_KEYS),undefined)
-$(error PUU_COSIGN_KEYS is required; set it empty for an unsigned build)
+ifeq ($(origin PUU_COSIGN_KEY_CMD),undefined)
+$(error PUU_COSIGN_KEY_CMD is required; set it empty for an unsigned build)
 endif
+# Leave shell expansions in the signing commands for Bash, not Make.
+override PUU_COSIGN_KEY_CMD := $(value PUU_COSIGN_KEY_CMD)
+override PUU_COSIGN_PASSWORD_CMD := $(value PUU_COSIGN_PASSWORD_CMD)
+export PUU_COSIGN_KEY_CMD PUU_COSIGN_PASSWORD_CMD
 endif
 
 export BOARD BOARD_DIR BUILDROOT_SRC_DIR

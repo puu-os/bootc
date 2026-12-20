@@ -10,7 +10,7 @@ set -euo pipefail
 : "${BINARIES_DIR:?BINARIES_DIR must be set by Buildroot}"
 : "${BR2_EXTERNAL_PUU_PATH:?BR2_EXTERNAL_PUU_PATH must be set by Buildroot}"
 PUU_ARCH="${2:?arch argument must be set (x64 or arm64)}"
-: "${PUU_COSIGN_KEYS?PUU_COSIGN_KEYS must be set (empty for unsigned builds)}"
+: "${PUU_PUBLIC_KEYS?PUU_PUBLIC_KEYS must be set by the board build}"
 
 # shellcheck source=br2-external/board/puu/image-lib.sh
 . "${BASH_SOURCE%/*}/image-lib.sh"
@@ -69,14 +69,11 @@ EOF
 rm -f "${TARGET_DIR}/etc/pki/puu/cosign.pub"
 rm -rf "${TARGET_DIR}/etc/pki/puu/cosign"
 trusted_key_paths=()
-if split_cosign_keys; then
-  mkdir -p "${TARGET_DIR}/etc/pki/puu/cosign"
-
-  for i in "${!cosign_key_paths[@]}"; do
-    cosign_key="${cosign_key_paths[${i}]}"
+if [[ -n "${PUU_PUBLIC_KEYS}" ]]; then
+  keys=("${PUU_PUBLIC_KEYS}"/key-*.pub)
+  for i in "${!keys[@]}"; do
     trusted_key_path="/etc/pki/puu/cosign/key-${i}.pub"
-    write_cosign_public_key "${cosign_key}" \
-      "${TARGET_DIR}${trusted_key_path}"
+    install -Dm644 "${PUU_PUBLIC_KEYS}/key-${i}.pub" "${TARGET_DIR}${trusted_key_path}"
     trusted_key_paths+=("${trusted_key_path}")
   done
 fi
