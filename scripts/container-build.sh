@@ -9,16 +9,17 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 . scripts/cosign.sh
 
 CONTAINER=${CONTAINER:-docker}
-CONTAINER_CPUS=${CONTAINER_CPUS:-8}
-CONTAINER_MEMORY=${CONTAINER_MEMORY:-16G}
+limits=(
+  --cpus "${CONTAINER_CPUS:-8}"
+  --memory "${CONTAINER_MEMORY:-16G}"
+)
 container_kind=$(basename -- "${CONTAINER}")
 
 build_args=(--tag puu-builder:latest)
 if [ "${container_kind}" = container ]; then
   "${CONTAINER}" system status >/dev/null 2>&1 || "${CONTAINER}" system start
   build_args=(
-    --cpus "${CONTAINER_CPUS}"
-    --memory "${CONTAINER_MEMORY}"
+    "${limits[@]}"
     "${build_args[@]}"
   )
 fi
@@ -57,8 +58,7 @@ fi
 "${CONTAINER}" run \
   -d \
   --init \
-  --cpus "${CONTAINER_CPUS}" \
-  --memory "${CONTAINER_MEMORY}" \
+  "${limits[@]}" \
   "${run_args[@]}" \
   --volume "${PWD}:/workspace" \
   --volume puu-build:/build \
