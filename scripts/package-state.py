@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import argparse
+from array import array
 import bisect
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -19,7 +20,7 @@ import stat
 import subprocess
 import sys
 import tempfile
-from typing import Literal, TypeGuard, TypedDict, cast
+from typing import BinaryIO, Literal, NamedTuple, TypeGuard, TypedDict, cast
 
 from state import BuildState
 
@@ -86,10 +87,52 @@ _ACCUMULATOR_GLOBALS = frozenset(
 )
 
 
-@dataclass(frozen=True, slots=True)
-class MakeVariable:
-    flavor: str
+class MakeVariable(NamedTuple):
+    flavor: Literal["simple", "recursive", "undefined"]
     value: str
+
+
+class MakeVariables:
+    """Index Make's sorted JSON lines; most bodies belong to disabled packages."""
+
+    def __init__(self, source: BinaryIO) -> None:
+        self.source = source
+        self.names: list[str] = []
+        self.offsets = array("Q")
+        offset = 0
+        for number, line in enumerate(source, 1):
+            row = json.loads(line.decode("utf-8"))
+            if (
+                not isinstance(row, list)
+                or len(row) != 3
+                or not isinstance(row[0], str)
+                or row[1] not in ("simple", "recursive", "undefined")
+                or not isinstance(row[2], str)
+                or (self.names and row[0] <= self.names[-1])
+            ):
+                raise ValueError(f"invalid Make definition at {source.name}:{number}")
+            self.names.append(row[0])
+            self.offsets.append(offset)
+            offset += len(line)
+        if not self.names:
+            raise ValueError(f"empty Make definitions: {source.name}")
+
+    def _offset(self, name: str) -> int | None:
+        index = bisect.bisect_left(self.names, name)
+        if index < len(self.names) and self.names[index] == name:
+            return self.offsets[index]
+        return None
+
+    def __contains__(self, name: str) -> bool:
+        return self._offset(name) is not None
+
+    def lookup(self, name: str) -> MakeVariable:
+        offset = self._offset(name)
+        if offset is None:
+            return MakeVariable("undefined", "")
+        self.source.seek(offset)
+        _, flavor, value = json.loads(self.source.readline())
+        return MakeVariable(flavor, value)
 
 
 class Recipe(TypedDict):
@@ -295,8 +338,7 @@ class MakeScanner:
         cls,
         prefix: str,
         package_prefixes: Sequence[str],
-        variables: Mapping[str, MakeVariable],
-        universe: Sequence[str],
+        variables: MakeVariables,
     ) -> dict[str, str]:
         stem = f"{prefix}_"
         # A longer package prefix owns its own definitions, e.g. LINUX_TOOLS_.
@@ -305,10 +347,9 @@ class MakeScanner:
             *(f"{other}_" for other in cls.prefixed(package_prefixes, stem)),
         )
         return {
-            key: variables[key].value
-            for key in cls.prefixed(universe, stem)
-            if key in variables
-            and not key.startswith(excluded)
+            key: variables.lookup(key).value
+            for key in cls.prefixed(variables.names, stem)
+            if not key.startswith(excluded)
             and not key.endswith(("_DEPENDENCIES", "_RDEPENDENCIES"))
         }
 
@@ -316,7 +357,7 @@ class MakeScanner:
     def helper_inputs(
         cls,
         data: Recipe,
-        variables: Mapping[str, MakeVariable],
+        variables: MakeVariables,
         globals_data: Mapping[str, str],
         universe: Sequence[str],
         suffix_cache: dict[str, list[str]],
@@ -368,11 +409,8 @@ class MakeScanner:
             seen.add((name, params, called))
             if name in resolved:
                 flavor, body = "simple", resolved[name]
-            elif name in variables:
-                variable = variables[name]
-                flavor, body = variable.flavor, variable.value
             else:
-                flavor, body = "undefined", ""
+                flavor, body = variables.lookup(name)
             helpers.setdefault(name, {"value": body, "flavor": flavor})
             if name.endswith("_HOOKS"):
                 queue.extend(
@@ -481,30 +519,6 @@ class PackageCollector:
             return {key: normalize(value) for key, value in fields.items()}
 
         return normalize_fields
-
-    @staticmethod
-    def read_variables(path: Path) -> dict[str, MakeVariable]:
-        variables: dict[str, MakeVariable] = {}
-        # Many packages inherit identical Make definitions. Share nearby values
-        # without retaining a second unbounded index of all unique bodies.
-        variable = lru_cache(maxsize=4096)(MakeVariable)
-        with path.open(encoding="utf-8") as source:
-            for number, line in enumerate(source, 1):
-                row = json.loads(line)
-                if (
-                    not isinstance(row, list)
-                    or len(row) != 3
-                    or not isinstance(row[0], str)
-                    or row[1] not in ("simple", "recursive", "undefined")
-                    or not isinstance(row[2], str)
-                    or row[0] in variables
-                ):
-                    raise ValueError(f"invalid Make definition at {path}:{number}")
-                name, flavor, value = row
-                variables[name] = variable(sys.intern(flavor), value)
-        if not variables:
-            raise ValueError(f"empty Make definitions: {path}")
-        return variables
 
     @staticmethod
     def input_path(
@@ -647,8 +661,7 @@ class PackageCollector:
         name: str,
         info: PackageInfo,
         package_prefixes: Sequence[str],
-        variables: Mapping[str, MakeVariable],
-        universe: Sequence[str],
+        variables: MakeVariables,
     ) -> Recipe:
         with (directory / f"{name}.json").open(encoding="utf-8") as source:
             data = json.load(source)
@@ -664,7 +677,7 @@ class PackageCollector:
         ):
             raise ValueError(f"invalid hook metadata: {name}")
         data["definitions"] = MakeScanner.package_definitions(
-            data["prefix"], package_prefixes, variables, universe
+            data["prefix"], package_prefixes, variables
         )
         return cast(Recipe, data)
 
@@ -706,13 +719,9 @@ class PackageCollector:
             raise ValueError("invalid Buildroot package prefixes")
         download = Path(globals_data["DL_DIR"]).resolve() if globals_data.get("DL_DIR") else None
         normalize = cls.normalizer(root, external, board, source, download)
-        variables = cls.read_variables(directory / "raw-definitions.jsonl")
 
         packages: dict[str, Package] = {}
         content_cache: dict[Path, str] = {}
-        universe = list(variables)
-        universe.extend(name for name in config if name not in variables)
-        universe.sort()
         suffix_cache: dict[str, list[str]] = {}
 
         def content(path: Path) -> list[str]:
@@ -726,9 +735,10 @@ class PackageCollector:
         # Hash all other inputs immediately rather than retaining a second graph.
         linux_deps = records["linux"]["dependencies"] if "linux" in records else []
         dependency_metadata: dict[str, dict[str, object]] = {}
-        for name in sorted(records, key=lambda name: (name == "linux", name)):
+
+        def collect_package(name: str) -> Package:
             info = records.pop(name)
-            data = cls.read_recipe(directory, name, info, package_prefixes, variables, universe)
+            data = cls.read_recipe(directory, name, info, package_prefixes, variables)
             recipe = cls.input_path(info["package_dir"], external, board, source)
             if not recipe.is_dir():
                 raise ValueError(f"package_dir is not a directory: {recipe}")
@@ -814,13 +824,21 @@ class PackageCollector:
                 dependency_metadata[name] = {
                     key: value for key, value in pkg_inputs.items() if key != "files"
                 }
-            packages[name] = {
+            return {
                 "identity": cls.digest(pkg_inputs),
                 "dependencies": sorted(set(info["dependencies"])),
                 "build_dirs": cls.build_dirs(info),
                 "virtual": info["virtual"],
                 "conservative": opaque,
             }
+
+        with (directory / "raw-definitions.jsonl").open("rb") as definitions:
+            variables = MakeVariables(definitions)
+            universe = variables.names.copy()
+            universe.extend(name for name in config if name not in variables)
+            universe.sort()
+            for name in sorted(records, key=lambda name: (name == "linux", name)):
+                packages[name] = collect_package(name)
 
         common = [
             source / name
