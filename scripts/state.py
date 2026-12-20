@@ -33,18 +33,17 @@ class BuildState:
     ) -> str:
         digest = hashlib.sha256()
         buffer = None if metadata else memoryview(bytearray(256 * 1024))
+        encode_json = json.JSONEncoder(separators=(",", ":")).encode
+        excluded = None
+        if excludes:
+            excluded = re.compile("|".join(map(fnmatch.translate, excludes)))
 
         def record(value: object) -> None:
-            digest.update(
-                json.dumps(value, ensure_ascii=True, separators=(",", ":")).encode()
-            )
+            digest.update(encode_json(value).encode())
             digest.update(b"\n")
 
         def visit(path: Path, relative: str) -> None:
-            if any(
-                fnmatch.fnmatch(relative, pattern) or fnmatch.fnmatch(path.name, pattern)
-                for pattern in excludes
-            ):
+            if excluded and (excluded.match(relative) or excluded.match(path.name)):
                 return
             info = path.lstat()
             record([relative, stat.S_IMODE(info.st_mode)])
