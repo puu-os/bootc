@@ -18,7 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from typing import Any, Literal, NamedTuple, TypedDict, cast
+from typing import Literal, TypedDict, cast
 
 from state import BuildState
 
@@ -403,7 +403,7 @@ class PackageCollector:
         board: Path,
         source: Path,
         download: Path | None = None,
-    ) -> Callable[[Any], Any]:
+    ) -> Callable[[Mapping[str, object]], dict[str, object]]:
         items: list[tuple[Path, str]] = [
             (root, "<workspace>"),
             (external, "<external>"),
@@ -424,16 +424,19 @@ class PackageCollector:
         )
         labels = dict(prefixes)
 
-        def normalize(value: Any) -> Any:
+        def normalize(value: object) -> object:
             if isinstance(value, str):
                 return pattern.sub(lambda match: labels[match.group()], value)
             if isinstance(value, list):
                 return [normalize(item) for item in value]
             if isinstance(value, dict):
-                return {name: normalize(item) for name, item in value.items()}
+                return normalize_fields(value)
             return value
 
-        return normalize
+        def normalize_fields(fields: Mapping[str, object]) -> dict[str, object]:
+            return {key: normalize(value) for key, value in fields.items()}
+
+        return normalize_fields
 
     @staticmethod
     def read_variables(path: Path) -> dict[str, MakeVariable]:
@@ -644,7 +647,7 @@ class PackageCollector:
                 content_cache[path] = BuildState.fingerprint(
                     [path.name], excludes=_EXCLUDES, base=path.parent
                 )
-            return [normalize(str(path)), content_cache[path]]
+            return [str(path), content_cache[path]]
 
         # Only Linux incorporates its direct dependencies' normalized metadata.
         # Hash all other inputs immediately rather than retaining a second graph.
@@ -997,9 +1000,9 @@ class PackageInvalidator:
         for name in dirty:
             paths.add(f"per-package/{name}")
             for snap in snapshots:
-                package = snap["packages"].get(name)
-                if package is not None:
-                    paths.update(package["build_dirs"])
+                cached = snap["packages"].get(name)
+                if cached is not None:
+                    paths.update(cached["build_dirs"])
         for relative in paths:
             cls.board_path(board, relative)
         return dirty, paths
