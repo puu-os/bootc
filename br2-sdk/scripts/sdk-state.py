@@ -27,9 +27,11 @@ EXECUTION_ONLY = {
 
 def configuration(path: Path) -> dict[str, str]:
     settings = {}
-    for line in path.read_text().splitlines():
-        if line.startswith("BR2_"):
-            name, value = line.split("=", 1)
+    with path.open(encoding="utf-8") as source:
+        for line in source:
+            if not line.startswith("BR2_"):
+                continue
+            name, value = line.removesuffix("\n").split("=", 1)
             if name not in EXECUTION_ONLY:
                 settings[name] = value
     return settings
