@@ -99,7 +99,7 @@ if [ "${signed}" = 1 ]; then
   for i in "${!keys[@]}"; do
     signed_tmp="${work}/signed-${i}"
     mkdir "${signed_tmp}"
-    "${HOST_DIR}/bin/skopeo" --insecure-policy copy \
+    "${HOST_DIR}/bin/skopeo" --tmpdir "${work}" --insecure-policy copy \
       --sign-by-sigstore-private-key "${secrets_dir}/key-${i}.private" \
       --sign-identity "${target_imgref}" \
       --sign-passphrase-file "${secrets_dir}/passphrase" \
