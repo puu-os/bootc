@@ -18,6 +18,7 @@ SDK_INSTALL_STAMP="${SDK_INSTALL_DIR}/.archive-sha256"
 SDK_ARCHIVE_SHA256=$(<"${SDK_INSTALL_STAMP}")
 : "${SOURCE_DATE_EPOCH:?SOURCE_DATE_EPOCH is required}"
 [[ "${FORCE:-0}" == 0 || "${FORCE:-0}" == 1 ]] || { echo 'FORCE must be 0 or 1' >&2; exit 1; }
+export -n PUU_COSIGN_KEY_CMD PUU_COSIGN_PASSWORD_CMD
 
 mkdir -p "$(dirname "${BUILDROOT_PATCH_LOCK}")"
 exec 9>"${BUILDROOT_PATCH_LOCK%.patch}.build"
@@ -74,32 +75,37 @@ if [[ "${command}" == configure ]] || ! state_matches "${state_dir}/configure.js
   "${state[@]}" save "${state_dir}/configure.json" --key "${configure_key}" --path "${BOARD_DIR}/.config"
 fi
 [[ "${command}" == build ]] || exit 0
-: "${PUU_COSIGN_KEYS?PUU_COSIGN_KEYS must be set (empty for unsigned builds)}"
+. scripts/cosign.sh
 export TARGET_DIR="${BOARD_DIR}/target" BINARIES_DIR="${BOARD_DIR}/images"
 export HOST_DIR="${BOARD_DIR}/host" BR2_EXTERNAL_PUU_PATH="${external_dir}"
 export PUU_ARCH="${BOARD#puu_}"
 
-# shellcheck source=br2-external/board/puu/image-lib.sh
-. ./br2-external/board/puu/image-lib.sh
+scratch=
+trap 'rm -rf -- "${scratch}" "${secrets_dir}"' EXIT
 scratch=$(mktemp -d "${state_dir}/inputs.XXXXXX")
-trap 'rm -rf -- "${scratch}"' EXIT
-public_keys="${scratch}/public-keys"
-mkdir "${public_keys}"
-prepare_signing_keys() {
-  rm -f -- "${public_keys}"/*.pub
-  if split_cosign_keys; then
-    for i in "${!cosign_key_paths[@]}"; do
-      write_cosign_public_key "${cosign_key_paths[${i}]}" "${public_keys}/${i}.pub"
-    done
+packages=(python3 "${PWD}/scripts/package-state.py")
+prepare_packages() {
+  "${packages[@]}" prepare --root "${PWD}" --board "${BOARD_DIR}" \
+    --source "${BUILDROOT_SRC_DIR}" -- "${make_args[@]}"
+}
+
+public_keys=
+if [[ -n "${secrets_dir}" ]]; then
+  # Invalidate stale packages before using Buildroot's Go and vendored Sigstore.
+  prepare_packages
+  make "${make_args[@]}" host-skopeo
+  skopeo_dir=$(make "${make_args[@]}" --no-print-directory -s printvars VARS=HOST_SKOPEO_DIR)
+  public_keys="${scratch}/public-keys"
+  mkdir "${public_keys}"
+  GOPROXY=off GOTOOLCHAIN=local "${BOARD_DIR}/per-package/host-skopeo/host/bin/go" \
+    run -C "${skopeo_dir#HOST_SKOPEO_DIR=}" -mod=vendor "${PWD}/scripts/cosign-keys.go" \
+    "${secrets_dir}" "${public_keys}"
+fi
+signing_identity() {
+  if [[ -n "${public_keys}" ]]; then
+    (cd "${scratch}" && "${state[@]}" key --path public-keys)
   fi
 }
-signing_identity() {
-  # Only ordered public-key contents, not private keys or temporary paths.
-  find "${public_keys}" -type f -printf '%f\n' | sort -n | while IFS= read -r name; do
-    sha256sum < "${public_keys}/${name}"
-  done
-}
-prepare_signing_keys
 key_identity=$(signing_identity)
 flatpak_key=disabled
 case "${PUU_FLATPAK_PRESEED:-1}" in
@@ -139,7 +145,7 @@ env_names=$(compgen -e | LC_ALL=C sort)
 while IFS= read -r name; do
   [[ "${name}" =~ ^(PUU_|BR2_|[A-Za-z0-9_]+_OVERRIDE_SRCDIR$) ]] || continue
   case "${name}" in
-    PUU_COSIGN_KEYS|*PASSWORD*|*TOKEN*|*SECRET*) continue ;;
+    PUU_COSIGN_*|*PASSWORD*|*TOKEN*|*SECRET*) continue ;;
     *_OVERRIDE_SRCDIR) has_overrides=true ;;
   esac
   input_args+=(--value "${name}=${!name}")
@@ -188,9 +194,9 @@ exit_if_current() {
 if [[ "${has_overrides}" == false ]]; then
   exit_if_current
 fi
-packages=(python3 "${PWD}/scripts/package-state.py")
-"${packages[@]}" prepare --root "${PWD}" --board "${BOARD_DIR}" \
-  --source "${BUILDROOT_SRC_DIR}" -- "${make_args[@]}"
+if [[ -z "${secrets_dir}" ]]; then
+  prepare_packages
+fi
 if [[ "${has_overrides}" == true ]]; then
   exit_if_current
 fi
@@ -244,12 +250,11 @@ if [[ "${modules_changed}" == true ]]; then
   rm -rf -- "${BOARD_DIR}/target/usr/lib/modules"
 fi
 
-make "${make_args[@]}" BR2_ROOTFS_OVERLAY="${scratch}/overlay"
+PUU_PUBLIC_KEYS="${public_keys}" make "${make_args[@]}" BR2_ROOTFS_OVERLAY="${scratch}/overlay"
 PUU_OVERLAY_DIR="${scratch}/overlay" ./scripts/image-live-rootfs.sh
-./scripts/image-sign.sh
+./scripts/image-sign.sh "${secrets_dir}" "${public_keys}"
 ./scripts/image-live-iso.sh
 
-prepare_signing_keys
 current_key_identity=$(signing_identity)
 current_flatpak_key=disabled
 if [[ "${PUU_FLATPAK_PRESEED:-1}" == 1 ]]; then

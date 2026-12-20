@@ -9,7 +9,8 @@ set -euo pipefail
 : "${HOST_DIR:?HOST_DIR must be set by Buildroot}"
 : "${BR2_EXTERNAL_PUU_PATH:?BR2_EXTERNAL_PUU_PATH must be set by Buildroot}"
 : "${PUU_ARCH:?PUU_ARCH must be set (x64 or arm64)}"
-: "${PUU_COSIGN_KEYS?PUU_COSIGN_KEYS must be set (empty for unsigned builds)}"
+secrets_dir=${1?missing signing directory}
+public_keys=${2?missing public key directory}
 : "${SOURCE_DATE_EPOCH:?SOURCE_DATE_EPOCH must be set by Buildroot}"
 export SOURCE_DATE_EPOCH TZ=UTC
 export PATH="${HOST_DIR}/bin:${HOST_DIR}/sbin:${PATH}"
@@ -53,18 +54,17 @@ for path in "${BASH_SOURCE[0]}" "${image_lib}" "${state_helper}" "${oci_source}"
   [ "${path}" = "${resolved}" ] || inputs+=(--path "${resolved}")
 done
 signed=0
-if split_cosign_keys; then
+if [[ -n "${secrets_dir}" ]]; then
   signed=1
   mkdir -p "${work}/new/cosign"
-  tool_path=$(command -v cosign)
-  for path in "${tool_path}" "${HOST_DIR}/bin/skopeo"; do
-    resolved=$(realpath -e "${path}")
-    inputs+=(--path "${path}")
-    [ "${path}" = "${resolved}" ] || inputs+=(--path "${resolved}")
-  done
-  for i in "${!cosign_key_paths[@]}"; do
-    write_cosign_public_key "${cosign_key_paths[${i}]}" "${work}/new/cosign/key-${i}.pub"
-    test -s "${work}/new/cosign/key-${i}.pub"
+  path="${HOST_DIR}/bin/skopeo"
+  resolved=$(realpath -e "${path}")
+  inputs+=(--path "${path}")
+  [ "${path}" = "${resolved}" ] || inputs+=(--path "${resolved}")
+  keys=("${secrets_dir}"/key-*.private)
+  for i in "${!keys[@]}"; do
+    test -s "${public_keys:?}/key-${i}.pub"
+    install -m644 "${public_keys}/key-${i}.pub" "${work}/new/cosign/key-${i}.pub"
     # Only public identities enter the cache key, never private keys or passwords.
     public_key=$(cat "${work}/new/cosign/key-${i}.pub")
     inputs+=(--value "public-key-${i}=${public_key}")
@@ -95,16 +95,14 @@ fi
 cp --reflink=auto "${oci_source}" "${work}/new/image.tar"
 oci_digest=$(python3 "${state_helper}" oci-digest "${work}/new/image.tar")
 if [ "${signed}" = 1 ]; then
-  # The temporary directory is private (mktemp mode 0700); no secret is cached.
-  printf '%s' "${PUU_COSIGN_PASSWORD:-}" > "${work}/passphrase"
   source_ref="oci-archive:${work}/new/image.tar:${image_ref}"
-  for i in "${!cosign_key_paths[@]}"; do
+  for i in "${!keys[@]}"; do
     signed_tmp="${work}/signed-${i}"
     mkdir "${signed_tmp}"
     "${HOST_DIR}/bin/skopeo" --insecure-policy copy \
-      --sign-by-sigstore-private-key "${cosign_key_paths[${i}]}" \
+      --sign-by-sigstore-private-key "${secrets_dir}/key-${i}.private" \
       --sign-identity "${target_imgref}" \
-      --sign-passphrase-file "${work}/passphrase" \
+      --sign-passphrase-file "${secrets_dir}/passphrase" \
       "${source_ref}" "dir:${signed_tmp}"
     # The next signer needs only the most recent copy of the image.
     if ((i > 0)); then
@@ -114,7 +112,6 @@ if [ "${signed}" = 1 ]; then
   done
   test -s "${signed_tmp}/manifest.json"
   mv "${signed_tmp}" "${work}/new/image.signed"
-  rm -f "${work}/passphrase"
 else
   echo "warning: producing an unsigned image" >&2
 fi

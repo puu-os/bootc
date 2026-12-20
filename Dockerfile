@@ -13,7 +13,6 @@ RUN apt-get -o APT::Retries=3 update \
         ca-certificates \
         cmake \
         cpio \
-        cosign \
         curl \
         file \
         flatpak \

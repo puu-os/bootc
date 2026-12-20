@@ -18,12 +18,22 @@ Puu OS is in development. Updates may break compatibility.
 
 On Linux, build an unsigned image for an x86-64 machine:
 
-    make build BOARD=puu_x64 PUU_COSIGN_KEYS=
+    PUU_COSIGN_KEY_CMD= make build BOARD=puu_x64
 
-For ARM64, use `BOARD=puu_arm64` instead. `PUU_COSIGN_KEYS` must be set.
-Leave it empty for an unsigned build or set it to a colon-separated list of
-Cosign signing key paths. `PUU_TARGET_IMGREF` sets the target image reference,
-which defaults to `quay.io/puu/puu:gnome`.
+For ARM64, use `BOARD=puu_arm64` instead. `PUU_COSIGN_KEY_CMD` must be set.
+Leave it empty for an unsigned build. To sign, replace `PUU_COSIGN_KEYS`
+with a command that prints one or more encrypted Cosign or Sigstore PEM
+keys in signing order. For example:
+
+    export PUU_COSIGN_KEY_CMD='cat "$HOME/.keys/old.key" "$HOME/.keys/new.key"'
+    make build BOARD=puu_x64
+
+The passphrase defaults to empty. If the keys share a nonempty passphrase,
+replace `PUU_COSIGN_PASSWORD` with `PUU_COSIGN_PASSWORD_CMD`, a command
+that prints the passphrase on one line. Both commands run in Bash on the
+host, including for container builds. Do not put secrets in command text.
+
+`PUU_TARGET_IMGREF` defaults to `quay.io/puu/puu:gnome`.
 
 The build writes the live ISO, the OCI archive `image.tar` and its metadata
 `image.manifest` to `build/<BOARD>/images/`. Signed builds also write the
@@ -32,7 +42,7 @@ The x64 board uses `linux/amd64` for OCI images and `amd64` for Kubernetes.
 
 To build both images in Docker, run:
 
-    PUU_COSIGN_KEYS= ./scripts/container-build.sh
+    PUU_COSIGN_KEY_CMD= ./scripts/container-build.sh
 
 The container runs in the background. It copies each board's images to
 `build/` and mounts the host SDK cache. Other caches stay in `puu-cache`.

@@ -3,37 +3,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) Opinsys Oy 2026
 
-cosign_key_paths=()
-
 kernel_version() {
   local kver
   kver=$(find "${TARGET_DIR}/usr/lib/modules" -mindepth 1 -maxdepth 1 -type d \
     | sort -V | tail -n1)
   test -n "$kver"
   basename "$kver"
-}
-
-split_cosign_keys() {
-  cosign_key_paths=()
-  local keys="${PUU_COSIGN_KEYS:-}"
-  if [ -z "${keys}" ]; then
-    return 1
-  fi
-  if [[ "${keys}" == :* || "${keys}" == *: || "${keys}" == *::* ]]; then
-    echo "PUU_COSIGN_KEYS contains an empty entry" >&2
-    exit 1
-  fi
-  IFS=: read -r -a cosign_key_paths <<< "${keys}"
-}
-
-write_cosign_public_key() {
-  local key=$1 output=$2
-  test -f "${key}" \
-    || { echo "cosign key not found: ${key}" >&2; exit 1; }
-
-  COSIGN_PASSWORD="${PUU_COSIGN_PASSWORD:-}" \
-    cosign public-key --key "${key}" > "${output}"
-  chmod 0644 "${output}"
 }
 
 init_puu_arch() {
