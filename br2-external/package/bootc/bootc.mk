@@ -12,6 +12,11 @@ BOOTC_DEPENDENCIES = \
 	util-linux \
 	zstd
 
+BOOTC_CARGO_BUILD_OPTS = \
+	--package bootc \
+	--package bootc-initramfs-setup \
+	--package system-reinstall-bootc
+
 # Skip manpages and completions to avoid host cargo invocations during install.
 define BOOTC_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 \
