@@ -85,7 +85,8 @@ _ACCUMULATOR_GLOBALS = frozenset(
 )
 
 
-class MakeVariable(NamedTuple):
+@dataclass(frozen=True, slots=True)
+class MakeVariable:
     flavor: str
     value: str
 
@@ -166,6 +167,7 @@ class MakeScanner:
         return re.sub(r"\$\$|\$\((PKG|[1-9])\)|\$\{(PKG|[1-9])\}", replace, text)
 
     @classmethod
+    @lru_cache(maxsize=256)
     def scan_bound(cls, text: str) -> ScanResult:
         references: set[str] = set()
         calls: set[tuple[str, tuple[str, ...]]] = set()
@@ -173,10 +175,10 @@ class MakeScanner:
         suffixes: set[str] = set()
         opaque = False
         index = 0
-        while index < len(text):
-            if text[index] != "$" or index + 1 == len(text):
-                index += 1
-                continue
+        while True:
+            index = text.find("$", index)
+            if index < 0 or index + 1 == len(text):
+                break
             opening = text[index + 1]
             if opening == "$":
                 index += 2
@@ -323,7 +325,8 @@ class MakeScanner:
             if name in resolved:
                 flavor, body = "simple", resolved[name]
             elif name in variables:
-                flavor, body = variables[name]
+                variable = variables[name]
+                flavor, body = variable.flavor, variable.value
             else:
                 flavor, body = "undefined", ""
             helpers.setdefault(name, {"value": body, "flavor": flavor})
