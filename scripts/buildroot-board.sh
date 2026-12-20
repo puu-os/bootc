@@ -100,6 +100,7 @@ if [[ -n "${secrets_dir}" ]]; then
   GOPROXY=off GOTOOLCHAIN=local "${BOARD_DIR}/per-package/host-skopeo/host/bin/go" \
     run -C "${skopeo_dir#HOST_SKOPEO_DIR=}" -mod=vendor "${PWD}/scripts/cosign-keys.go" \
     "${secrets_dir}" "${public_keys}"
+  rm -- "${secrets_dir}/keys"
 fi
 signing_identity() {
   if [[ -n "${public_keys}" ]]; then
@@ -253,6 +254,9 @@ fi
 PUU_PUBLIC_KEYS="${public_keys}" make "${make_args[@]}" BR2_ROOTFS_OVERLAY="${scratch}/overlay"
 PUU_OVERLAY_DIR="${scratch}/overlay" ./scripts/image-live-rootfs.sh
 ./scripts/image-sign.sh "${secrets_dir}" "${public_keys}"
+if [[ -n "${secrets_dir}" ]]; then
+  rm -- "${secrets_dir}/passphrase" "${secrets_dir}"/key-*.private
+fi
 ./scripts/image-live-iso.sh
 
 current_key_identity=$(signing_identity)

@@ -79,7 +79,7 @@ list: ## List available defconfigs
 configure: ## Force <BOARD> configuration
 build: ## Incrementally build <BOARD> (FORCE=1 to run again)
 configure build: $(BUILDROOT_TARBALL) $(SDK_ROOT)configs/$(SDK_ARCH)_defconfig
-	@SDK_INSTALL_DIR=$$("$(SDK_BUILD)" "$(SDK_ARCH)")
+	@SDK_INSTALL_DIR=$$(env -u PUU_COSIGN_KEY_CMD -u PUU_COSIGN_PASSWORD_CMD "$(SDK_BUILD)" "$(SDK_ARCH)")
 	export SDK_INSTALL_DIR
 	./scripts/buildroot-board.sh "$@"
 
