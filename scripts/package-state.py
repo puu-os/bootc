@@ -1178,7 +1178,6 @@ class PackageInvalidator:
 class PackageStateCli:
     @staticmethod
     def run(argv: Sequence[str] | None = None) -> int:
-        raw_argv = list(sys.argv[1:] if argv is None else argv)
         parser = argparse.ArgumentParser()
         subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -1197,7 +1196,7 @@ class PackageStateCli:
         assemble_parser = subparsers.add_parser("assemble")
         assemble_parser.add_argument("--board", required=True, type=Path)
 
-        args = parser.parse_args(raw_argv)
+        args = parser.parse_args(argv)
         board = args.board.resolve()
         if not board.is_dir() or not (board / ".config").is_file():
             parser.error("board must be an existing configured Buildroot output")
