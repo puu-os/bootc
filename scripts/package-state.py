@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -1112,7 +1113,11 @@ class PackageInvalidator:
     @classmethod
     def commit(cls, board: Path, current: Snapshot) -> None:
         directory, baseline_path, journal_path = cls.state_paths(board)
-        expected = cls.validate_snapshot(cls.read_json(directory / "packages.next.json"))
+        next_path = directory / "packages.next.json"
+        info = next_path.lstat()
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+            raise ValueError(f"invalid staged package snapshot: {next_path}")
+        expected = cls.validate_snapshot(cls.read_json(next_path))
         cls.validate_snapshot(current)
         if current != expected:
             raise ValueError(
@@ -1122,8 +1127,8 @@ class PackageInvalidator:
             journal = cls.read_journal(journal_path)
             if journal["phase"] != "prepared" or journal["snapshot"] != current:
                 raise ValueError("package invalidation is not ready to commit")
-        BuildState.write_json(baseline_path, current)
-        (directory / "packages.next.json").unlink()
+        next_path.replace(baseline_path)
+        BuildState.sync_directory(directory)
         journal_path.unlink(missing_ok=True)
         BuildState.sync_directory(directory)
 
