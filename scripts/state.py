@@ -141,6 +141,13 @@ class BuildState:
         digest.update(b"]")
         return digest.hexdigest()
 
+    @classmethod
+    def build_key(cls, board: Path, input_key: str) -> str:
+        return cls.fingerprint(
+            [str(board / ".config"), str(board / "stamp/orchestration/packages.json")],
+            [f"inputs={input_key}", f"packages={cls.build_tree_key(board)}"],
+        )
+
     @staticmethod
     def sync_directory(path: Path) -> None:
         dir_fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
@@ -265,6 +272,10 @@ class StateCli:
         tree_parser = subparsers.add_parser("build-tree")
         tree_parser.add_argument("board", type=Path)
 
+        build_parser = subparsers.add_parser("build-key")
+        build_parser.add_argument("board", type=Path)
+        build_parser.add_argument("input_key")
+
         digest_parser = subparsers.add_parser("oci-digest")
         digest_parser.add_argument("archive", type=Path)
 
@@ -283,6 +294,8 @@ class StateCli:
                 print(BuildState.fingerprint(args.path, args.value, args.exclude))
             elif args.command == "build-tree":
                 print(BuildState.build_tree_key(args.board))
+            elif args.command == "build-key":
+                print(BuildState.build_key(args.board, args.input_key))
             elif args.command == "oci-digest":
                 print(BuildState.oci_archive_digest(args.archive))
             elif args.command == "save":
