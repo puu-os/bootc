@@ -32,6 +32,7 @@ class BuildState:
         base: Path | None = None,
     ) -> str:
         digest = hashlib.sha256()
+        buffer = None if metadata else memoryview(bytearray(256 * 1024))
 
         def record(value: object) -> None:
             digest.update(
@@ -63,14 +64,15 @@ class BuildState:
                 record(["link", os.readlink(path)])
             elif stat.S_ISDIR(info.st_mode):
                 record("directory")
-                for child in sorted(path.iterdir()):
-                    visit(child, f"{relative}/{child.name}")
+                # Push in reverse so the stack preserves the cache key's sorted traversal.
+                for child in sorted(path.iterdir(), reverse=True):
+                    pending.append((child, f"{relative}/{child.name}"))
             elif stat.S_ISREG(info.st_mode):
                 record(["file", info.st_size])
-                if not metadata:
-                    with path.open("rb") as handle:
-                        while block := handle.read(1024 * 1024):
-                            digest.update(block)
+                if buffer is not None:
+                    with path.open("rb", buffering=0) as handle:
+                        while size := handle.readinto(buffer):
+                            digest.update(buffer[:size])
                     digest.update(b"\n")
             else:
                 raise ValueError(f"unsupported build input: {path}")
@@ -82,7 +84,9 @@ class BuildState:
             path = Path(name) if base is None else base / name
             label = os.path.normpath(name)
             record(["path", label])
-            visit(path, label)
+            pending = [(path, label)]
+            while pending:
+                visit(*pending.pop())
         return digest.hexdigest()
 
     @staticmethod
