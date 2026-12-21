@@ -1,6 +1,7 @@
 #!/bin/sh
 
 # SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) Jarkko Sakkinen 2026
 
 set -f
 
@@ -27,12 +28,8 @@ fi
 query=$1
 key=${query%%=*}
 expected_value=
-match_expected=0
 case "$query" in
-  *=?*)
-    expected_value=${query#*=}
-    match_expected=1
-    ;;
+  *=*) expected_value=${query#*=} ;;
 esac
 
 if [ -z "$key" ]; then
@@ -40,87 +37,37 @@ if [ -z "$key" ]; then
   exit 1
 fi
 
-strip_quotes() {
-  stripped=$1
-  case "$stripped" in
-    \"*)
-      stripped=${stripped#\"}
-      stripped=${stripped%\"}
-      ;;
+# getargs prints every match. getarg considers only the last occurrence.
+found=0
+for arg in $CMDLINE; do
+  case "$arg" in
+    \"*) arg=${arg#\"}; arg=${arg%\"} ;;
   esac
-  printf '%s\n' "$stripped"
-}
+  [ "${arg%%=*}" = "$key" ] || continue
 
-split_arg() {
-  parsed_arg=$(strip_quotes "$1")
-  parsed_key=${parsed_arg%%=*}
-  parsed_has_value=0
-  parsed_value=
-
-  case "$parsed_arg" in
+  case "$arg" in
     *=*)
-      parsed_has_value=1
-      parsed_value=$(strip_quotes "${parsed_arg#*=}")
+      value=${arg#*=}
+      case "$value" in
+        \"*) value=${value#\"}; value=${value%\"} ;;
+      esac
       ;;
+    *) unset value ;;
   esac
-}
 
-# shellcheck disable=SC2086
-set -- $CMDLINE
-
-case "$mode" in
-  dracut-getarg)
-    found_without_value=0
-    found_value=0
-    value=
-
-    for arg do
-      split_arg "$arg"
-      [ "$parsed_key" = "$key" ] || continue
-
-      if [ "$parsed_has_value" -eq 1 ]; then
-        found_without_value=0
-        found_value=1
-        value=$parsed_value
-      else
-        found_without_value=1
-        found_value=0
-        value=
-      fi
-    done
-
-    if [ "$match_expected" -eq 1 ]; then
-      [ "$found_value" -eq 1 ] && [ "$value" = "$expected_value" ]
-      exit $?
+  if [ "$mode" = dracut-getargs ]; then
+    if [ -n "$expected_value" ] && [ "${value-}" != "$expected_value" ]; then
+      continue
     fi
+    printf '%s\n' "${value-$key}"
+  fi
+  found=1
+done
 
-    if [ "$found_value" -eq 1 ]; then
-      printf '%s\n' "$value"
-      exit 0
-    fi
-
-    [ "$found_without_value" -eq 1 ]
-    ;;
-
-  dracut-getargs)
-    found=0
-
-    for arg do
-      split_arg "$arg"
-      [ "$parsed_key" = "$key" ] || continue
-
-      if [ "$parsed_has_value" -eq 1 ]; then
-        if [ "$match_expected" -eq 1 ] && [ "$parsed_value" != "$expected_value" ]; then
-          continue
-        fi
-        printf '%s\n' "$parsed_value"
-        found=1
-      elif [ "$match_expected" -eq 0 ]; then
-        printf '%s\n' "$parsed_key"
-        found=1
-      fi
-    done
-
-    [ "$found" -eq 1 ]
-    ;;
-esac
+[ "$found" -eq 1 ] || exit 1
+[ "$mode" = dracut-getarg ] || exit 0
+if [ -n "$expected_value" ]; then
+  [ "${value-}" = "$expected_value" ]
+elif [ "${value+x}" = x ]; then
+  printf '%s\n' "$value"
+fi
