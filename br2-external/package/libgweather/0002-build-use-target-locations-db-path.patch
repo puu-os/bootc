@@ -1,6 +1,7 @@
 --- a/meson.build
 +++ b/meson.build
-@@ -52,10 +52,7 @@ build_gir = get_option('introspection') and g_ir_scanner.found()
+@@ -52,10 +52,7 @@
+ build_gir = get_option('introspection') and g_ir_scanner.found()
  build_docs = get_option('gtk_doc') and build_gir
  
 -locations_bin = dependency('gweather-locations').get_variable(

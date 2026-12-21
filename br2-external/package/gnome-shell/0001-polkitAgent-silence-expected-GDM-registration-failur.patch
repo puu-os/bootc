@@ -1,7 +1,6 @@
 --- a/js/ui/components/polkitAgent.js
 +++ b/js/ui/components/polkitAgent.js
-@@ -424,7 +424,8 @@ class AuthenticationAgent extends Shell.PolkitAuthenticationAgent {
-         try {
+@@ -425,5 +425,6 @@ class AuthenticationAgent extends Shell.PolkitAuthenticationAgent {
              this.register();
          } catch {
 -            log('Failed to register AuthenticationAgent');
