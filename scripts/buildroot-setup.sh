@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) Opinsys Oy 2026
+# Copyright (C) 2026 Jarkko Sakkinen <jarkko@kernel.org>
 
 set -euo pipefail
 
@@ -17,21 +18,25 @@ src_dir=$5
 stamp_file=$6
 patch_file=$7
 
-mkdir -p "$(dirname "$lock_file")"
+mkdir -p -- "$(dirname -- "$lock_file")" "$(dirname -- "$board_dir")"
 exec 9>"$lock_file"
 flock 9
 
-if [[ -e "$stamp_file" && -f "$src_dir/Makefile" ]]; then
+if [[ -f "$stamp_file" && -f "$src_dir/Makefile" ]]; then
   exit 0
 fi
 
-echo "$hash  $tarball" | sha256sum --status -c -
+printf '%s  %s\n' "$hash" "$tarball" | sha256sum --check --quiet
 
-rm -rf "$board_dir"
-mkdir -p "$src_dir"
-tar -xf "$tarball" --strip-components=1 -C "$src_dir"
+stage=$(mktemp -d "${board_dir}.setup.XXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+trap 'exit 1' HUP INT TERM
+mkdir "$stage/src"
+tar -xf "$tarball" --strip-components=1 -C "$stage/src"
+patch -d "$stage/src" -p1 -i "$patch_file"
 
-patch -d "$src_dir" -p1 -i "$patch_file"
-
-mkdir -p "$(dirname "$stamp_file")"
-touch "$stamp_file"
+rm -rf -- "${board_dir:?}"
+mkdir -p -- "$(dirname -- "$src_dir")"
+mv -T -- "$stage/src" "$src_dir"
+mkdir -p -- "$(dirname -- "$stamp_file")"
+touch -- "$stamp_file"
