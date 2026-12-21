@@ -79,6 +79,13 @@ default: help
 
 help: ## Show this help
 	@awk -F ':[^#]*## ?' '/^[a-z_-]+:[^#]*##/{printf "  make %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	printf '\n'
+	printf '  %-25s %s\n' \
+		'BOARD' '$(BOARDS)' \
+		'PUU_FLATPAK_PRESEED' '1: seed the live image (default), 0: skip' \
+		'PUU_COSIGN_KEY_CMD' 'Signing key command; set empty for unsigned builds' \
+		'PUU_COSIGN_PASSWORD_CMD' 'Signing passphrase command' \
+		'PUU_TARGET_IMGREF' "$${PUU_TARGET_IMGREF:-quay.io/puu/puu:$${PUU_VARIANT:-gnome}}"
 
 list: ## List available defconfigs
 	@printf '%s\n' $(BOARDS)
