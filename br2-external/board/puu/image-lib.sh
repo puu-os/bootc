@@ -4,11 +4,13 @@
 # Copyright (C) Opinsys Oy 2026
 
 kernel_version() {
-  local kver
-  kver=$(find "${TARGET_DIR}/usr/lib/modules" -mindepth 1 -maxdepth 1 -type d \
-    | sort -V | tail -n1)
-  test -n "$kver"
-  basename "$kver"
+  local modules_dir="${TARGET_DIR}/usr/lib/modules" kver
+  kver=$(find "${modules_dir}" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort -V | tail -n1) || return 1
+  if [[ -z "${kver}" ]]; then
+    echo "No kernel modules found in ${modules_dir}" >&2
+    return 1
+  fi
+  printf '%s\n' "${kver}"
 }
 
 init_puu_arch() {
