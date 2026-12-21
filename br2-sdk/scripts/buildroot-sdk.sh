@@ -24,13 +24,15 @@ cache=$(realpath -m "$SDK_CACHE_DIR")
 mkdir -p "$work/home"
 exec 8>"$work/lock"
 flock 8
+trap 'exit 1' HUP INT TERM
 
 # Reuse the pristine source and Kconfig host tools, never a partial SDK build.
 if [[ ! -d "$src" ]]; then
-  rm -rf "$work/unpack"
-  mkdir "$work/unpack"
-  tar -xf "$BUILDROOT_TARBALL" --strip-components=1 -C "$work/unpack"
-  mv "$work/unpack" "$src"
+  stage=$(mktemp -d "$work/unpack.XXXXXXXX")
+  trap 'rm -rf -- "$stage"' EXIT
+  tar -xf "$BUILDROOT_TARBALL" --strip-components=1 -C "$stage"
+  mv -T -- "$stage" "$src"
+  trap - EXIT
 fi
 cp "$sdk_root/configs/${arch}_defconfig" "$work/defconfig"
 
@@ -72,7 +74,7 @@ if [[ ! -d "$entry" ]]; then
     --eval="sdk: private export TAR_OPTIONS = --sort=name --mtime=@$SOURCE_DATE_EPOCH" sdk
 
   stage=$(mktemp -d "$cache/v1/.$key.XXXXXXXX")
-  trap 'rm -rf "$stage"' EXIT
+  trap 'rm -rf -- "$stage"' EXIT
   cp "$manifest" "$stage/manifest.json"
   cp "$work/build/images/sdk.tar.gz" "$stage/"
   (cd "$stage" && sha256sum sdk.tar.gz > sdk.tar.gz.sha256)
@@ -92,7 +94,7 @@ if [[ ! -f "$dest/.archive-sha256" || $(<"$dest/.archive-sha256") != "$digest" |
       ! -x "$dest/relocate-sdk.sh" || ! -f "$dest/share/buildroot/sdk-location" ||
       $(<"$dest/share/buildroot/sdk-location") != "$dest" ]]; then
   stage=$(mktemp -d "$SDK_DIR/.$key.XXXXXXXX")
-  trap 'rm -rf "$stage"' EXIT
+  trap 'rm -rf -- "$stage"' EXIT
   tar -xzf "$entry/sdk.tar.gz" --strip-components=1 -C "$stage"
   # Buildroot's relocation script does not enable errexit itself.
   sh -e "$stage/relocate-sdk.sh" "$dest"
