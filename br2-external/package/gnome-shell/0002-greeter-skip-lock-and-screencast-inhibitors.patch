@@ -60,8 +60,7 @@
  
 --- a/js/ui/screenshot.js
 +++ b/js/ui/screenshot.js
-@@ -1142,40 +1142,44 @@
-         this._screencastSupported = false;
+@@ -1143,38 +1143,42 @@
          this._currentMode = UIMode.SCREENSHOT;
  
 -        this._screencastProxy = new ScreencastProxy(
