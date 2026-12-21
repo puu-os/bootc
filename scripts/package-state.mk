@@ -48,14 +48,14 @@ PUU_STATE_HELPERS := $(sort $(filter-out PUU_STATE_% PUU_PACKAGE_STATE_DIR \
 
 define puu-state-package
 $(file >$(PUU_PACKAGE_STATE_DIR)/$(1).json,$(call clean-json,{ \
-	"info": { $(call json-info,$(call UPPERCASE,$(1))) }$(comma) \
-	"prefix": "$(call UPPERCASE,$(1))"$(comma) \
+	"info": { $(call json-info,$(2)) }$(comma) \
+	"prefix": "$(2)"$(comma) \
 	"expanded": { $(foreach field,$(PUU_STATE_EXPANDED_FIELDS), \
-		"$(field)": $(call mk-json-str,$($(call UPPERCASE,$(1))_$(field))),) }$(comma) \
+		"$(field)": $(call mk-json-str,$($(2)_$(field))),) }$(comma) \
 	"raw": { $(foreach field,$(PUU_STATE_COMMAND_FIELDS) $(PUU_STATE_HOOK_FIELDS), \
-		"$(field)": $(call mk-json-str,$(value $(call UPPERCASE,$(1))_$(field))),) }$(comma) \
+		"$(field)": $(call mk-json-str,$(value $(2)_$(field))),) }$(comma) \
 	"hooks": { $(foreach field,$(PUU_STATE_HOOK_FIELDS), \
-		"$(field)": { $(foreach hook,$($(call UPPERCASE,$(1))_$(field)), \
+		"$(field)": { $(foreach hook,$($(2)_$(field)), \
 			$(call mk-json-str,$(hook)): $(call mk-json-str,$(value $(hook))),) },) } \
 }))
 endef
@@ -79,5 +79,5 @@ puu-package-state:
 			$(call mk-json-str,$(value $(PUU_STATE_VAR)))]))
 	$(foreach pkg,$(sort $(SHOW_INFO_PACKAGES)),\
 		$(if $(filter target host,$($(call UPPERCASE,$(pkg))_TYPE)),\
-			$(call puu-state-package,$(pkg))))
+			$(call puu-state-package,$(pkg),$(call UPPERCASE,$(pkg)))))
 	@:
