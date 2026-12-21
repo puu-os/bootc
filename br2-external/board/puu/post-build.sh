@@ -99,15 +99,6 @@ done
 
 mkdir -p "${TARGET_DIR}"/{sysroot,boot,usr/lib/tmpfiles.d,var/tmp}
 
-host_dracut_link="${TARGET_DIR}${HOST_DIR}/lib/dracut"
-cleanup_host_dracut_link() {
-  rm -f "${host_dracut_link}"
-  rmdir -p "$(dirname "${host_dracut_link}")" 2>/dev/null || true
-}
-trap cleanup_host_dracut_link EXIT
-mkdir -p "$(dirname "${host_dracut_link}")"
-ln -sfn "${HOST_DIR}/lib/dracut" "${host_dracut_link}"
-
 rm -f \
   "${TARGET_DIR}/etc/systemd/system/emergency.service.d/10-live-root-shell.conf" \
   "${TARGET_DIR}/etc/systemd/system/rescue.service.d/10-live-root-shell.conf" \
@@ -135,14 +126,19 @@ sshd_config="${TARGET_DIR}/etc/ssh/sshd_config"
 sed -i '\|^Include /etc/ssh/sshd_config\.d/\*\.conf$|d' "${sshd_config}"
 sed -i '1iInclude /etc/ssh/sshd_config.d/*.conf' "${sshd_config}"
 
-
-DRACUT_ARCH="${PUU_TARGET_ARCH}" "${HOST_DIR}/bin/dracut" \
-  --sysroot "${TARGET_DIR}" --force \
-  --add-confdir "${TARGET_DIR}/usr/lib/dracut/dracut.conf.d" \
-  "${TARGET_DIR}/usr/lib/modules/${kver}/initramfs.img" "${kver}"
-
-cleanup_host_dracut_link
-trap - EXIT
+(
+  host_lib="${TARGET_DIR}${HOST_DIR}/lib"
+  mkdir -p "${host_lib}"
+  ln -sfT "${HOST_DIR}/lib/dracut" "${host_lib}/dracut"
+  trap '
+    rm -f -- "${host_lib}/dracut"
+    rmdir -p --ignore-fail-on-non-empty "${host_lib}"
+  ' EXIT
+  DRACUT_ARCH="${PUU_TARGET_ARCH}" "${HOST_DIR}/bin/dracut" \
+    --sysroot "${TARGET_DIR}" --force \
+    --add-confdir "${TARGET_DIR}/usr/lib/dracut/dracut.conf.d" \
+    "${TARGET_DIR}/usr/lib/modules/${kver}/initramfs.img" "${kver}"
+)
 
 mkdir -p "${TARGET_DIR}/var"/{roothome,srv,opt,mnt,home,usrlocal}
 
