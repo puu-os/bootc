@@ -12,6 +12,10 @@ if [ "${#refs[@]}" -eq 0 ]; then
   echo 'No Flatpaks configured in the build target.'
   exit 0
 fi
+for ref in "${refs[@]}"; do
+  [[ ${ref} =~ ^[[:alnum:]_][[:alnum:]_./-]*$ ]] \
+    || flatpak_snapshot_error "invalid Flatpak ref: ${ref}"
+done
 
 mkdir -p "${cache_root}/.locks" "${cache_root}/cache/${PUU_TARGET_ARCH}"
 exec 9> "${cache_root}/.locks/${PUU_TARGET_ARCH}.${snapshot_input_key}"
@@ -31,14 +35,10 @@ mkdir -p "${FLATPAK_USER_DIR}"
 flatpak remote-add --user --if-not-exists flathub "${remote}"
 flatpak install --user --noninteractive --assumeyes --or-update \
   --arch="${PUU_TARGET_ARCH}" flathub "${refs[@]}"
-for ref in "${refs[@]}"; do
-  flatpak info --user --arch="${PUU_TARGET_ARCH}" --show-ref "${ref}" >/dev/null \
-    || flatpak_snapshot_error "missing Flatpak ref for ${PUU_TARGET_ARCH}: ${ref}"
-done
 
-: > "${staging}/refs"
+declare -A installed=()
 for kind in app runtime; do
-  flatpak list --user "--${kind}" --all --columns=ref:f |
+  installed_refs=$(flatpak list --user "--${kind}" --all --columns=ref:f)
   while IFS= read -r partial_ref; do
     [ -n "${partial_ref}" ] || continue
     ref="${kind}/${partial_ref}"
@@ -47,10 +47,16 @@ for kind in app runtime; do
     commit=$(flatpak info --user --show-commit "${ref}")
     [[ "${commit}" =~ ^[0-9a-f]{64}$ ]] \
       || { echo "invalid Flatpak commit for ${ref}: ${commit}" >&2; exit 1; }
-    printf '%s\t%s\n' "${ref}" "${commit}" >> "${staging}/refs"
-  done
+    installed[${ref}]=1
+    printf '%s\t%s\n' "${ref}" "${commit}"
+  done <<< "${installed_refs}"
+done > "${staging}/refs"
+for ref in "${refs[@]}"; do
+  resolved=$(flatpak info --user --arch="${PUU_TARGET_ARCH}" --show-ref "${ref}") \
+    || flatpak_snapshot_error "cannot resolve Flatpak ref for ${PUU_TARGET_ARCH}: ${ref}"
+  [[ -n ${resolved} && ${installed[$resolved]:-} == 1 ]] \
+    || flatpak_snapshot_error "missing Flatpak ref for ${PUU_TARGET_ARCH}: ${ref}"
 done
-[ -s "${staging}/refs" ] || { echo 'Flatpak refresh installed no refs' >&2; exit 1; }
 LC_ALL=C sort -u -o "${staging}/refs" "${staging}/refs"
 [ -d "${staging}/flatpak/repo" ] || { echo 'Flatpak refresh created no repository' >&2; exit 1; }
 [ "$(flatpak_snapshot_input_key "${snapshot_source}")" = "${snapshot_input_key}" ] \
