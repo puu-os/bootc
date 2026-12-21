@@ -44,7 +44,10 @@ def main() -> None:
     if len(sys.argv) < 2:
         print(f"usage: {sys.argv[0]} <repo> [key_path ...]", file=sys.stderr)
         sys.exit(1)
-    policy = generate_policy(sys.argv[1], sys.argv[2:])
+    repo = sys.argv[1]
+    if "" in repo.split("/") or "@" in repo or any(char.isspace() for char in repo):
+        sys.exit(f"invalid image repository: {repo!r}")
+    policy = generate_policy(repo, sys.argv[2:])
     json.dump(policy, sys.stdout, indent=4)
     print()
 
