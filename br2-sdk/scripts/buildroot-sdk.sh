@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) Opinsys Oy 2026
+# Copyright (C) 2026 Jarkko Sakkinen <jarkko@kernel.org>
 
 set -euo pipefail
 umask 022
@@ -11,7 +12,7 @@ arch=${1:?expected SDK architecture}
 sdk_root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 : "${SDK_DIR:?}" "${SDK_CACHE_DIR:?}" "${BUILDROOT_HASH:?}"
 if [[ ! "$arch" =~ ^[a-zA-Z0-9_]+$ || ! "$BUILDROOT_HASH" =~ ^[0-9a-f]{64}$ ||
-      ! "$SOURCE_DATE_EPOCH" =~ ^[0-9]+$ || ! "$BUILDROOT_JOBS" =~ ^[0-9]+$ ]]; then
+      ! "$SOURCE_DATE_EPOCH" =~ ^[0-9]+$ || ! "$BUILDROOT_JOBS" =~ ^[1-9][0-9]*$ ]]; then
   echo 'error: invalid SDK architecture, Buildroot digest, epoch or job count'
   exit 1
 fi
