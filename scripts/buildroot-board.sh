@@ -132,9 +132,10 @@ prepare_overlay() {
     rsync -a --from0 --files-from=- "${source}/" "${scratch}/overlay/"
 }
 
+kernel_config="linux/${PUU_ARCH}_efi_defconfig"
 input_args=(key --exclude __pycache__ --exclude '*.pyc' --exclude dist
   --path Makefile --path br2-external --path scripts --path buildroot.patch
-  --path configs --path linux --path "${SDK_INSTALL_STAMP}"
+  --path "${defconfig}" --path "${kernel_config}" --path "${SDK_INSTALL_STAMP}"
   --value "source=${BUILDROOT_SRC_DIR}" --value "sdk=${SDK_INSTALL_DIR}"
   --value "board=${BOARD_DIR}" --value "epoch=${SOURCE_DATE_EPOCH}"
   --value "keys=${key_identity}" --value "flatpaks=${flatpak_key}")
@@ -214,7 +215,6 @@ linux_version=$(awk -F '"' '/^BR2_LINUX_KERNEL_CUSTOM_VERSION_VALUE="/ { print $
 linux_dir="${BOARD_DIR}/build/linux-${linux_version}"
 linux_changed=false
 linux_built=
-kernel_config="linux/${PUU_ARCH}_efi_defconfig"
 kernel_key=$("${state[@]}" key --path "${kernel_config}")
 if [[ -f "${state_dir}/linux.key" ]]; then
   IFS= read -r previous_kernel < "${state_dir}/linux.key"
