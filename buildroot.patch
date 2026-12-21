@@ -408,10 +408,10 @@ index a737dc04..ace05d21 100644
 
  $(eval $(autotools-package))
 diff --git a/package/librsvg/librsvg.mk b/package/librsvg/librsvg.mk
-index 81a66678..673458a4 100644
+index 81a66678..115d800f 100644
 --- a/package/librsvg/librsvg.mk
 +++ b/package/librsvg/librsvg.mk
-@@ -11,8 +11,26 @@ LIBRSVG_SOURCE = librsvg-$(LIBRSVG_VERSION).tar.xz
+@@ -11,8 +11,21 @@ LIBRSVG_SOURCE = librsvg-$(LIBRSVG_VERSION).tar.xz
  LIBRSVG_INSTALL_STAGING = YES
  LIBRSVG_CONF_ENV = \
  	LIBS=$(TARGET_NLS_LIBS) \
@@ -426,16 +426,11 @@ index 81a66678..673458a4 100644
 +LIBRSVG_CONF_OPTS = --enable-pixbuf-loader --disable-tools
 +LIBRSVG_PIXBUF_BINARY_DIR = /usr/lib/gdk-pixbuf-2.0/2.10.0
 +LIBRSVG_PIXBUF_LOADER_DIR = $(LIBRSVG_PIXBUF_BINARY_DIR)/loaders
-+LIBRSVG_INSTALL_STAGING_OPTS = \
-+	DESTDIR=$(STAGING_DIR) \
++LIBRSVG_PIXBUF_INSTALL_OPTS = \
 +	gdk_pixbuf_binarydir=$(LIBRSVG_PIXBUF_BINARY_DIR) \
-+	gdk_pixbuf_moduledir=$(LIBRSVG_PIXBUF_LOADER_DIR) \
-+	install
-+LIBRSVG_INSTALL_TARGET_OPTS = \
-+	DESTDIR=$(TARGET_DIR) \
-+	gdk_pixbuf_binarydir=$(LIBRSVG_PIXBUF_BINARY_DIR) \
-+	gdk_pixbuf_moduledir=$(LIBRSVG_PIXBUF_LOADER_DIR) \
-+	install
++	gdk_pixbuf_moduledir=$(LIBRSVG_PIXBUF_LOADER_DIR)
++LIBRSVG_INSTALL_STAGING_OPTS = DESTDIR=$(STAGING_DIR) $(LIBRSVG_PIXBUF_INSTALL_OPTS) install
++LIBRSVG_INSTALL_TARGET_OPTS = DESTDIR=$(TARGET_DIR) $(LIBRSVG_PIXBUF_INSTALL_OPTS) install
  HOST_LIBRSVG_CONF_OPTS = --enable-introspection=no
  LIBRSVG_DEPENDENCIES = cairo host-gdk-pixbuf gdk-pixbuf host-rustc libglib2 libxml2 pango \
  	$(TARGET_NLS_DEPENDENCIES)
