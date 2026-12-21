@@ -19,18 +19,20 @@ if [ "${1:-}" != --key ]; then
   flatpak_snapshot_check_target
 fi
 
-if [ "${#refs[@]}" -eq 0 ]; then
-  if [ "${1:-}" = --key ]; then
-    printf '%s\n' "${snapshot_input_key}"
-  fi
-  exit 0
+if ((${#refs[@]})); then
+  flatpak_snapshot_ensure
+else
+  snapshot_generation_key=${snapshot_input_key}
 fi
-
-flatpak_snapshot_ensure
-if [ "${1:-}" = --key ]; then
+if [[ -n ${PUU_FLATPAK_KEY:-} && ${snapshot_generation_key} != "${PUU_FLATPAK_KEY}" ]]; then
+  echo 'Flatpak snapshot changed during the build; rerun the build' >&2
+  exit 1
+fi
+if [[ ${1:-} == --key ]]; then
   printf '%s\n' "${snapshot_generation_key}"
   exit 0
 fi
+((${#refs[@]})) || exit 0
 
 mkdir -p "${DEST_DIR}/var/lib"
 if [ -e "${DEST_DIR}/var/lib/flatpak" ] || [ -L "${DEST_DIR}/var/lib/flatpak" ]; then

@@ -252,7 +252,8 @@ if [[ "${modules_changed}" == true ]]; then
 fi
 
 PUU_PUBLIC_KEYS="${public_keys}" make "${make_args[@]}" BR2_ROOTFS_OVERLAY="${scratch}/overlay"
-PUU_OVERLAY_DIR="${scratch}/overlay" ./scripts/image-live-rootfs.sh
+PUU_OVERLAY_DIR="${scratch}/overlay" PUU_FLATPAK_KEY="${flatpak_key}" \
+  ./scripts/image-live-rootfs.sh
 ./scripts/image-sign.sh "${secrets_dir}" "${public_keys}"
 if [[ -n "${secrets_dir}" ]]; then
   rm -- "${secrets_dir}/passphrase" "${secrets_dir}"/key-*.private
