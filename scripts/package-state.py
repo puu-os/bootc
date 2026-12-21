@@ -12,6 +12,8 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
 import hashlib
+import heapq
+from itertools import chain
 import json
 import os
 from pathlib import Path
@@ -96,10 +98,22 @@ class MakeVariable(NamedTuple):
 class MakeVariables:
     """Index Make's sorted JSON lines; most bodies belong to disabled packages."""
 
+    _BLOCK_SIZE = 64
+
     def __init__(self, source: BinaryIO) -> None:
         self.source = source
-        self.names: list[str] = []
-        self.offsets = array("Q")
+        # Bisect on each block's last name. Only unpack the matching block.
+        self._block_ends: list[str] = []
+        self._blocks: list[str] = []
+        self._offsets = array("Q")
+        block: list[str] = []
+
+        def flush_block() -> None:
+            self._block_ends.append(block[-1])
+            self._blocks.append("\0".join(block))
+            block.clear()
+
+        previous: str | None = None
         offset = 0
         for number, line in enumerate(source, 1):
             row = json.loads(line.decode("utf-8"))
@@ -107,22 +121,42 @@ class MakeVariables:
                 not isinstance(row, list)
                 or len(row) != 3
                 or not isinstance(row[0], str)
+                or "\0" in row[0]
                 or row[1] not in ("simple", "recursive", "undefined")
                 or not isinstance(row[2], str)
-                or (self.names and row[0] <= self.names[-1])
+                or (previous is not None and row[0] <= previous)
             ):
                 raise ValueError(f"invalid Make definition at {source.name}:{number}")
-            self.names.append(row[0])
-            self.offsets.append(offset)
+            previous = row[0]
+            block.append(previous)
+            if len(block) == self._BLOCK_SIZE:
+                flush_block()
+            self._offsets.append(offset)
             offset += len(line)
-        if not self.names:
+        if block:
+            flush_block()
+        if not self._offsets:
             raise ValueError(f"empty Make definitions: {source.name}")
 
+    def names(self, prefix: str = "") -> Iterator[str]:
+        start = bisect.bisect_left(self._block_ends, prefix)
+        for index in range(start, len(self._blocks)):
+            for name in self._blocks[index].split("\0"):
+                if name < prefix:
+                    continue
+                if not name.startswith(prefix):
+                    return
+                yield name
+
     def _offset(self, name: str) -> int | None:
-        index = bisect.bisect_left(self.names, name)
-        if index < len(self.names) and self.names[index] == name:
-            return self.offsets[index]
-        return None
+        index = bisect.bisect_left(self._block_ends, name)
+        if index == len(self._blocks):
+            return None
+        block = self._blocks[index].split("\0")
+        pos = bisect.bisect_left(block, name)
+        if block[pos] != name:
+            return None
+        return self._offsets[index * self._BLOCK_SIZE + pos]
 
     def __contains__(self, name: str) -> bool:
         return self._offset(name) is not None
@@ -349,7 +383,7 @@ class MakeScanner:
         )
         return {
             key: variables.lookup(key).value
-            for key in cls.prefixed(variables.names, stem)
+            for key in variables.names(stem)
             if not key.startswith(excluded)
             and not key.endswith(("_DEPENDENCIES", "_RDEPENDENCIES"))
         }
@@ -360,7 +394,7 @@ class MakeScanner:
         data: Recipe,
         variables: MakeVariables,
         globals_data: Mapping[str, str],
-        universe: Sequence[str],
+        config_only: Sequence[str],
         suffix_cache: dict[str, list[str]],
     ) -> tuple[dict[str, Mapping[str, str]], bool]:
         prefix = data["prefix"]
@@ -381,11 +415,13 @@ class MakeScanner:
             prefixes: frozenset[str], suffixes: frozenset[str]
         ) -> None:
             for pfx in prefixes:
-                queue.extend((item, (), 0, True) for item in cls.prefixed(universe, pfx))
+                names = heapq.merge(variables.names(pfx), cls.prefixed(config_only, pfx))
+                queue.extend((item, (), 0, True) for item in names)
             for sfx in suffixes:
                 matches = suffix_cache.get(sfx)
                 if matches is None:
-                    matches = [item for item in universe if item.endswith(sfx)]
+                    names = chain(variables.names(), config_only)
+                    matches = sorted(item for item in names if item.endswith(sfx))
                     suffix_cache[sfx] = matches
                 queue.extend((item, (), 0, True) for item in matches)
 
@@ -782,7 +818,7 @@ class PackageCollector:
                     content(cls.input_path(expanded["SITE"], external, board, source))
                 )
             helpers, opaque = MakeScanner.helper_inputs(
-                data, variables, globals_data, universe, suffix_cache
+                data, variables, globals_data, config_only, suffix_cache
             )
             references = set(
                 _CONFIG_REF_RE.findall(
@@ -843,9 +879,7 @@ class PackageCollector:
 
         with (directory / "raw-definitions.jsonl").open("rb") as definitions:
             variables = MakeVariables(definitions)
-            universe = variables.names.copy()
-            universe.extend(name for name in config if name not in variables)
-            universe.sort()
+            config_only = sorted(name for name in config if name not in variables)
             for name in sorted(records, key=lambda name: (name == "linux", name)):
                 packages[name] = collect_package(name)
 
