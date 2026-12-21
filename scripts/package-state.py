@@ -1053,6 +1053,8 @@ class PackageInvalidator:
         if journal is not None and journal["phase"] == "invalidating":
             dirty.update(journal["dirty"])
             paths.update(journal["paths"])
+        if not dirty:
+            return dirty, paths
         reverse: dict[str, set[str]] = {}
         for snap in snapshots:
             for name, package in snap["packages"].items():
