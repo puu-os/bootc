@@ -91,7 +91,17 @@ burn: ## Write <BOARD>.iso to DEVICE
 	./scripts/burn.sh "$(BOARD_DIR)/images/$(BOARD).iso" "$(DEVICE)"
 
 clean: ## Remove build artifacts
-	rm -rf "$(abspath $(OUTPUT_DIR))"
+	@output="$(abspath $(OUTPUT_DIR))"
+	if [[ -d "$$output" ]]; then
+		workspace=$$(pwd -P)
+		target=$$(cd -- "$$output" && pwd -P)
+		if [[ "$$target" == / || "$$workspace/" == "$$target/"* ]]; then
+			echo 'Refusing to remove the workspace or a parent directory' >&2
+			exit 1
+		fi
+	fi
+	rm -rf -- "$${output:?OUTPUT_DIR is empty}"
+
 lint: ## Run linters
 	./scripts/lint.sh
 
