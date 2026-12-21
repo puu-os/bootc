@@ -16,6 +16,10 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 : "${SDK_INSTALL_DIR:?SDK_INSTALL_DIR is required}"
 SDK_INSTALL_STAMP="${SDK_INSTALL_DIR}/.archive-sha256"
 SDK_ARCHIVE_SHA256=$(<"${SDK_INSTALL_STAMP}")
+if [[ ! ${SDK_ARCHIVE_SHA256} =~ ^[0-9a-f]{64}$ ]]; then
+  echo "Invalid SDK digest in ${SDK_INSTALL_STAMP}" >&2
+  exit 1
+fi
 : "${SOURCE_DATE_EPOCH:?SOURCE_DATE_EPOCH is required}"
 [[ "${FORCE:-0}" == 0 || "${FORCE:-0}" == 1 ]] || { echo 'FORCE must be 0 or 1' >&2; exit 1; }
 export -n PUU_COSIGN_KEY_CMD PUU_COSIGN_PASSWORD_CMD
