@@ -79,10 +79,17 @@ if [[ "${command}" == configure ]] || ! state_matches "${state_dir}/configure.js
   "${state[@]}" save "${state_dir}/configure.json" --key "${configure_key}" --path "${BOARD_DIR}/.config"
 fi
 [[ "${command}" == build ]] || exit 0
-. scripts/cosign.sh
 export TARGET_DIR="${BOARD_DIR}/target" BINARIES_DIR="${BOARD_DIR}/images"
 export HOST_DIR="${BOARD_DIR}/host" BR2_EXTERNAL_PUU_PATH="${external_dir}"
 export PUU_ARCH="${BOARD#puu_}"
+flatpak_key=disabled
+case "${PUU_FLATPAK_PRESEED:-1}" in
+  1) flatpak_key=$(./scripts/flatpak-seed.sh --key) ;;
+  0) ;;
+  *) echo 'PUU_FLATPAK_PRESEED must be 0 or 1' >&2; exit 1 ;;
+esac
+
+. scripts/cosign.sh
 
 scratch=
 trap 'rm -rf -- "${scratch}" "${secrets_dir}"' EXIT
@@ -112,12 +119,6 @@ signing_identity() {
   fi
 }
 key_identity=$(signing_identity)
-flatpak_key=disabled
-case "${PUU_FLATPAK_PRESEED:-1}" in
-  1) flatpak_key=$(./scripts/flatpak-seed.sh --key) ;;
-  0) ;;
-  *) echo 'PUU_FLATPAK_PRESEED must be 0 or 1' >&2; exit 1 ;;
-esac
 
 # Keep working-tree edits to tracked files, but never copy untracked files.
 # Intersect with find's file list so rsync cannot follow a directory symlink
