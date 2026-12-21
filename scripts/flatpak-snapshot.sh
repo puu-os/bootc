@@ -47,7 +47,11 @@ flatpak_snapshot_init() {
   # Absolute paths keep staging and publication independent of later cd calls.
   cache_root=$(realpath -m -- "${cache_root}")
   [ -f "${manifest}" ] || flatpak_snapshot_error "missing Flatpak manifest: ${manifest}"
-  manifest_refs=$(sed -E '/^[[:space:]]*(#|$)/d; s/[[:space:]]+#.*$//' "${manifest}")
+  manifest_refs=$(sed -E '
+    s/(^|[[:space:]]+)#.*$//
+    s/^[[:space:]]+|[[:space:]]+$//g
+    /^$/d
+  ' "${manifest}")
   refs=()
   if [ -n "${manifest_refs}" ]; then
     mapfile -t refs <<< "${manifest_refs}"
