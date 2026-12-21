@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) Opinsys Oy 2026
+# Copyright (C) 2026 Jarkko Sakkinen <jarkko@kernel.org>
 
 from __future__ import annotations
 
@@ -645,6 +646,8 @@ class PackageCollector:
                 if not isinstance(items, list) or not all(isinstance(item, str) for item in items):
                     raise ValueError(f"invalid upstream {field}: {name}")
             records[name] = cast(PackageInfo, info)
+        if not records:
+            raise ValueError("Buildroot show-info returned no host or target packages")
         for name, record in records.items():
             if any(dep not in records for dep in record["dependencies"]):
                 raise ValueError(f"incomplete package dependency graph: {name}")
@@ -652,7 +655,9 @@ class PackageCollector:
 
     @staticmethod
     def is_string_map(value: object) -> TypeGuard[dict[str, str]]:
-        return isinstance(value, dict) and all(isinstance(item, str) for item in value.values())
+        return isinstance(value, dict) and all(
+            isinstance(key, str) and isinstance(item, str) for key, item in value.items()
+        )
 
     @classmethod
     def read_recipe(
@@ -667,19 +672,23 @@ class PackageCollector:
             data = json.load(source)
         if not isinstance(data, dict) or data.pop("info", None) != {name: info}:
             raise ValueError(f"inconsistent package metadata: {name}")
-        for field in ("expanded", "raw", "hooks"):
-            if not isinstance(data.get(field), dict):
-                raise ValueError(f"missing bounded {field} metadata: {name}")
-        if not cls.is_string_map(data["expanded"]) or not cls.is_string_map(data["raw"]):
+        prefix = data.get("prefix")
+        if not isinstance(prefix, str) or not _NAME_RE.fullmatch(prefix):
+            raise ValueError(f"invalid package prefix: {name}")
+        expanded = data.get("expanded")
+        raw = data.get("raw")
+        if not cls.is_string_map(expanded) or not cls.is_string_map(raw):
             raise ValueError(f"invalid bounded inputs: {name}")
-        if not isinstance(data.get("prefix"), str) or not all(
-            cls.is_string_map(hooks) for hooks in data["hooks"].values()
-        ):
+        hooks = data.get("hooks")
+        if not isinstance(hooks, dict) or not all(map(cls.is_string_map, hooks.values())):
             raise ValueError(f"invalid hook metadata: {name}")
-        data["definitions"] = MakeScanner.package_definitions(
-            data["prefix"], package_prefixes, variables
-        )
-        return cast(Recipe, data)
+        return {
+            "prefix": prefix,
+            "expanded": expanded,
+            "raw": raw,
+            "hooks": hooks,
+            "definitions": MakeScanner.package_definitions(prefix, package_prefixes, variables),
+        }
 
     @classmethod
     def collect(
@@ -907,6 +916,7 @@ class PackageInvalidator:
             or not _SHA256_RE.fullmatch(snapshot["infrastructure"])
             or not isinstance(snapshot.get("external_mk"), str)
             or not isinstance(snapshot.get("packages"), dict)
+            or not snapshot["packages"]
         ):
             raise ValueError("invalid package state snapshot")
         for name, package in snapshot["packages"].items():
