@@ -84,7 +84,7 @@ flatpak_root=""
 if [ "${PUU_FLATPAK_PRESEED:-1}" = 1 ]; then
   flatpak_root="${work}/flatpak"
   mkdir -p "${flatpak_root}"
-  DEST_DIR="${flatpak_root}" "${script_dir}/flatpak-seed.sh"
+  DEST_DIR="${flatpak_root}" PUU_FLATPAK_KEY="${flatpak_key}" "${script_dir}/flatpak-seed.sh"
   copied_key=$("${script_dir}/flatpak-seed.sh" --key)
   if [ "${copied_key}" != "${flatpak_key}" ]; then
     echo "Flatpak snapshot changed during live rootfs preparation; rerun the image stage" >&2
