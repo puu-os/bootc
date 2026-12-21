@@ -46,7 +46,8 @@ SDK_ARCH :=
 PUU_ARCH :=
 endif
 
-ifneq ($(filter configure build flatpak-update burn,$(MAKECMDGOALS)),)
+override board_targets := configure build flatpak-update burn
+ifneq ($(filter $(board_targets),$(MAKECMDGOALS)),)
 ifndef BOARD
 $(error BOARD is required, e.g.: make build BOARD=puu_x64)
 endif
@@ -66,7 +67,7 @@ export BOARD BOARD_DIR BUILDROOT_SRC_DIR
 export BUILDROOT_PATCH_LOCK BUILDROOT_PATCH_STAMP BUILDROOT_PATCH
 export PUU_VERSION PUU_VARIANT PUU_OVERLAY_DIR
 
-.PHONY: default help list configure build flatpak-update burn clean lint release publish
+.PHONY: default help list $(board_targets) clean lint release publish
 
 default: help
 
