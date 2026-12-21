@@ -55,6 +55,10 @@ key=$("${builder[@]}" BUILDROOT_VERSION="$BUILDROOT_VERSION" BUILDROOT_HASH="$BU
   SOURCE_DATE_EPOCH="$SOURCE_DATE_EPOCH" SDK_HOST_CFLAGS="$SDK_HOST_CFLAGS" \
   SDK_BUILDER_ID="$SDK_BUILDER_ID" python3 "$sdk_root/scripts/sdk-state.py" \
   "$arch" "$work/config/.config" "$manifest")
+if [[ ! "$key" =~ ^[0-9a-f]{64}$ ]]; then
+  echo 'error: invalid SDK manifest digest'
+  exit 1
+fi
 
 entry="$cache/v1/$key"
 dest="$SDK_DIR/$key"
