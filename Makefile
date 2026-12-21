@@ -23,10 +23,10 @@ BUILDROOT_SRC_DIR     := $(BOARD_DIR)/src/$(BUILDROOT_HASH)/buildroot-$(BUILDROO
 BUILDROOT_PATCH_LOCK  := $(abspath $(OUTPUT_DIR))/.locks/$(BOARD).patch
 BUILDROOT_PATCH_STAMP := $(STAMP_DIR)/$(BUILDROOT_VERSION)/$(BUILDROOT_HASH)/$(BUILDROOT_PATCH_KEY)/patch
 
-BOARDS                := $(patsubst configs/%_defconfig,%,$(wildcard configs/*_defconfig))
+override BOARDS       := $(patsubst configs/%_defconfig,%,$(wildcard configs/*_defconfig))
 
 ifdef BOARD
-ifeq ($(wildcard configs/$(BOARD)_defconfig),)
+ifneq ($(firstword $(filter $(BOARDS),$(BOARD))),$(BOARD))
 $(error unknown BOARD=$(BOARD); see `make list`)
 endif
 board_config := $(file < configs/$(BOARD)_defconfig)
