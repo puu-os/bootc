@@ -14,7 +14,7 @@ limits=(
   --cpus "${CONTAINER_CPUS:-8}"
   --memory "${CONTAINER_MEMORY:-16G}"
 )
-container_kind=$(basename -- "${CONTAINER}")
+container_kind=${CONTAINER##*/}
 
 build_args=(--tag puu-builder:latest)
 if [ "${container_kind}" = container ]; then
