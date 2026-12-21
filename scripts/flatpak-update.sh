@@ -31,6 +31,10 @@ mkdir -p "${FLATPAK_USER_DIR}"
 flatpak remote-add --user --if-not-exists flathub "${remote}"
 flatpak install --user --noninteractive --assumeyes --or-update \
   --arch="${PUU_TARGET_ARCH}" flathub "${refs[@]}"
+for ref in "${refs[@]}"; do
+  flatpak info --user --arch="${PUU_TARGET_ARCH}" --show-ref "${ref}" >/dev/null \
+    || flatpak_snapshot_error "missing Flatpak ref for ${PUU_TARGET_ARCH}: ${ref}"
+done
 
 : > "${staging}/refs"
 for kind in app runtime; do
