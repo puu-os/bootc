@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 from array import array
 import bisect
+from collections import defaultdict
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from functools import lru_cache
@@ -1078,22 +1079,19 @@ class PackageInvalidator:
                 )
         previous: dict[str, Package] = reference["packages"] if reference else {}
         packages = current["packages"]
-        dirty = {
-            name
-            for name in previous.keys() | packages.keys()
-            if previous.get(name) != packages.get(name)
-        }
+        dirty = {name for name, package in packages.items() if previous.get(name) != package}
+        dirty.update(name for name in previous if name not in packages)
         paths: set[str] = set()
         if journal is not None and journal["phase"] == "invalidating":
             dirty.update(journal["dirty"])
             paths.update(journal["paths"])
         if not dirty:
             return dirty, paths
-        reverse: dict[str, set[str]] = {}
+        reverse: defaultdict[str, set[str]] = defaultdict(set)
         for snap in snapshots:
             for name, package in snap["packages"].items():
                 for dependency in package["dependencies"]:
-                    reverse.setdefault(dependency, set()).add(name)
+                    reverse[dependency].add(name)
         queue = list(dirty)
         while queue:
             for consumer in reverse.get(queue.pop(), ()):
