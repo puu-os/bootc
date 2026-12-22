@@ -13,6 +13,8 @@ kernel_version() {
   printf '%s\n' "${kver}"
 }
 
+# Callers read these architecture values after sourcing this file.
+# shellcheck disable=SC2034
 init_puu_arch() {
   local arch="${1:-${PUU_ARCH:-}}"
   case "${arch}" in
