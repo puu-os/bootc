@@ -54,7 +54,9 @@ for defconfig in "${defconfigs[@]}"; do
 
   if [[ "${output_dir}" != "${artifacts_dir}" ]]; then
     install -d "${artifacts_dir}/${board}"
-    rsync --archive \
+    rsync --archive --delete --filter='risk /images/cosign/***' \
+      --filter='risk /images/image.signed/***' --filter='risk /images/cosign.pub' \
+      --filter='protect *' \
       "${output_dir}/${board}/.config" \
       "${output_dir}/${board}/images" \
       "${artifacts_dir}/${board}/"
