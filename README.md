@@ -3,69 +3,78 @@
 
 # Puu OS
 
-Puu OS uses [bootc](https://bootc.dev/) to install and update Linux from an
-OCI container registry. You can build an image with your own packages and
-configuration and publish it to your registry.
+Puu OS builds a [bootc] image and a bootable installer ISO for x86-64 and
+ARM64. The image includes GNOME, K3s, Open WebUI, and LiteLLM. No inference
+model is enabled by default.
 
-The default image includes a [GNOME](https://www.gnome.org/) desktop and a
-[K3s](https://k3s.io/) cluster. [KubeAI](https://www.kubeai.org/) serves
-models to Open WebUI and OpenAI-compatible clients through LiteLLM. No model
-is enabled by default.
+## Build an image
 
-Puu OS is in development. Updates may break compatibility.
+On Linux, build an unsigned x86-64 image:
 
-## Build
+```sh
+PUU_COSIGN_KEY_CMD= make build BOARD=puu_x64
+```
 
-On Linux, build an unsigned image for an x86-64 machine:
+Use `BOARD=puu_arm64` for ARM64. `make help` lists build options and
+`make list` lists board configurations. The build writes the ISO, `image.tar`,
+and `image.manifest` to `build/<BOARD>/images/`. `PUU_TARGET_IMGREF` sets the
+update reference; it defaults to `quay.io/puu/puu:gnome`.
 
-    PUU_COSIGN_KEY_CMD= make build BOARD=puu_x64
+Set `PUU_COSIGN_KEY_CMD` to a host command that prints the encrypted Cosign
+or Sigstore PEM keys in signing order. Set `PUU_COSIGN_PASSWORD_CMD` to a
+host command that prints their shared passphrase if it is not empty. Keep
+secrets out of the command text. Signed builds also write `image.signed/`
+and the public keys in `cosign/`.
 
-For ARM64, use `BOARD=puu_arm64` instead. `PUU_COSIGN_KEY_CMD` must be set.
-Leave it empty for an unsigned build. To sign, replace `PUU_COSIGN_KEYS`
-with a command that prints one or more encrypted Cosign or Sigstore PEM
-keys in signing order. For example:
+To build both unsigned images with Docker:
 
-    export PUU_COSIGN_KEY_CMD='cat "$HOME/.keys/old.key" "$HOME/.keys/new.key"'
-    make build BOARD=puu_x64
+```sh
+PUU_COSIGN_KEY_CMD= ./scripts/container-build.sh
+```
 
-The passphrase defaults to empty. If the keys share a nonempty passphrase,
-replace `PUU_COSIGN_PASSWORD` with `PUU_COSIGN_PASSWORD_CMD`, a command
-that prints the passphrase on one line. Both commands run in Bash on the
-host, including for container builds. Do not put secrets in command text.
+## Boot and install
 
-`PUU_TARGET_IMGREF` defaults to `quay.io/puu/puu:gnome`.
+Write the ISO to a USB drive. Replace `/dev/sdX` with the whole USB device,
+not a partition. **This erases the USB drive.**
 
-The build writes the live ISO, the OCI archive `image.tar` and its metadata
-`image.manifest` to `build/<BOARD>/images/`. Signed builds also write the
-signed image to `image.signed/` and the public keys to `cosign/`.
-The x64 board uses `linux/amd64` for OCI images and `amd64` for Kubernetes.
+```sh
+make burn BOARD=puu_x64 DEVICE=/dev/sdX
+```
 
-To build both images in Docker, run:
+The live image does not include [puu-install]. Boot from USB and run the
+installer in the live session. It erases the selected drive and creates a
+2 GiB EFI partition, a root partition containing `/var/home`, and optional
+swap for hibernation. `systemd-homed` creates the first account on boot. See
+the [installer layout] for details.
 
-    PUU_COSIGN_KEY_CMD= ./scripts/container-build.sh
+## Updates
 
-The container runs in the background. It copies each board's images to
-`build/` and mounts the host SDK cache. Other caches stay in `puu-cache`.
+Puu OS checks for updates on Mondays at midnight, with up to an hour of
+delay. Missed checks run after boot. GNOME notifies you when an update is
+staged; it takes effect at the next boot.
 
-## Boot
+To check now:
 
-To write the existing ISO to a USB drive, replace `/dev/sdX` with the whole
-drive. This **overwrites its contents**. Boot the target machine from the
-USB drive when the command finishes.
+```sh
+sudo systemctl start puu-bootc-upgrade.service
+bootc status
+```
 
-    make burn BOARD=puu_x64 DEVICE=/dev/sdX
+If the check fails, see `journalctl -u puu-bootc-upgrade.service`.
 
 ## Services
 
-For a host named `puu.local`, the service addresses are:
+For a host named `puu.local`:
 
-- Open WebUI: <http://puu.local/>
-- LiteLLM administration: <http://api.puu.local/ui>
-- OpenAI-compatible API: <http://api.puu.local/v1>
-- Kubernetes API: <https://puu.local:6443>
+| Service        | Address                   |
+| -------------- | ------------------------- |
+| Open WebUI     | <http://puu.local/>       |
+| LiteLLM admin  | <http://api.puu.local/ui> |
+| Inference API  | <http://api.puu.local/v1> |
+| Kubernetes API | <https://puu.local:6443>  |
 
-To require credentials for inference requests and sign in to LiteLLM as
-`admin`, store a master key on the host:
+Set a LiteLLM master key to require credentials for inference and enable
+LiteLLM's `admin` login:
 
 ```sh
 sudo systemd-creds encrypt --with-key=host - \
@@ -73,7 +82,7 @@ sudo systemd-creds encrypt --with-key=host - \
 sudo systemctl restart puu-k3s-addons.service
 ```
 
-Open WebUI hides the login form until you set an administrator password:
+Open WebUI hides its login form until an administrator password is set:
 
 ```sh
 sudo systemd-creds encrypt --with-key=host - \
@@ -81,13 +90,13 @@ sudo systemd-creds encrypt --with-key=host - \
 sudo systemctl restart puu-k3s-addons.service
 ```
 
-The first start with this password creates `admin@puu.local`. Change the
-password in Open WebUI after that.
+The first start with that password creates `admin@puu.local`. Change the
+password in Open WebUI after signing in.
 
-## Models
+### Inference
 
-On a supported NVIDIA system, choose `amd64` or `arm64` to match the node and
-apply the [Ternary Bonsai manifest](overlay/usr/share/puu/vllm/models):
+On a supported NVIDIA host, select `amd64` or `arm64` for the node and apply
+its [Ternary Bonsai manifest]:
 
 ```sh
 arch=amd64
@@ -95,22 +104,21 @@ sudo kubectl --kubeconfig=/var/lib/rancher/k3s/k3s.yaml apply -f \
   "/usr/share/puu/vllm/models/$arch/ternary-bonsai-2-27b.yaml"
 ```
 
-In the LiteLLM admin UI, add a model with these settings:
+Add a model in the LiteLLM admin UI:
 
 - Public name: `ternary-bonsai-2-27b`
 - Provider model: `openai/ternary-bonsai-2-27b`
 - API base: `http://kubeai.puu.svc.cluster.local/openai/v1`
-- API key: `unused` (KubeAI does not require an upstream key)
+- API key: `unused`
 
-The first request starts the model and may take longer while KubeAI downloads
-the image and weights. KubeAI stops the model after five idle minutes. To
-remove it, delete the `Model` in the `puu` namespace and its LiteLLM mapping.
+KubeAI starts the model on the first request and stops it after five idle
+minutes. To remove it, delete the `Model` in namespace `puu` and its LiteLLM
+mapping.
 
-## QSFP networking
+### QSFP network
 
-On nodes with two QSFP ports, configure the network before joining the
-cluster. Changing it later can interrupt cluster traffic. Give each node a
-different IPv4 address in the same subnet.
+On nodes with two QSFP ports, set up the bridge before joining the cluster.
+Use a different IPv4 address in the same subnet on each node:
 
 ```sh
 qsfp=/usr/libexec/puu/puu-qsfp
@@ -120,66 +128,43 @@ sudo "$qsfp" setup 172.30.0.1/24
 sudo systemctl restart k3s.service
 ```
 
-`setup` detects the ports, creates the `puu-qsfp0` NetworkManager bridge with
-spanning tree enabled and tells K3s to use the bridge address and interface.
-Use `--ports port1,port2` to select the ports or `--mtu` to set the MTU on the
-bridge and both ports.
+`setup` configures `puu-qsfp0` and sets the K3s interface and address. Use
+`--ports port1,port2` to override port detection and `--mtu` to set the bridge
+and port MTU. After setting up the peer, run `"$qsfp" check 172.30.0.2`.
+To remove the bridge and K3s override, run `sudo "$qsfp" rollback` and
+restart `k3s.service`.
 
-`status` shows the address, ports and carrier state. `wait` waits for an IPv4
-address and carrier. Once the peer is ready, run `"$qsfp" check 172.30.0.2`
-to test connectivity. To remove the bridge profiles and K3s override, run
-`sudo "$qsfp" rollback` and restart `k3s.service`.
+### Toolbx
 
-## Toolbx
+Use `toolbox create --image` with an image from the configured Puu namespace
+(`quay.io/puu` by default). Image policy rejects the default Fedora Toolbx
+image. Signed builds also require a trusted image signature.
 
-The image policy rejects the default Fedora Toolbx image. Instead, use
-`toolbox create --image` with a compatible image from the configured Puu
-namespace (`quay.io/puu` by default). Signed builds also require a trusted
-image signature.
+## Customize the build
 
-## Configuration
+Board configurations are in [`configs/`], kernel configurations in
+[`linux/`], and Buildroot packages in [`br2-external/`]. `OVERLAY=<dir>`
+replaces the default [`overlay/`]. The build includes local changes to
+tracked files; add new files to Git before building.
 
-`make list` shows the boards in [configs](configs). The [linux](linux)
-directory holds their kernel configurations. [Buildroot](https://buildroot.org/)
-packages and board files live in [br2-external](br2-external).
-
-Set `OVERLAY=<dir>` to replace the default [root filesystem overlay](overlay).
-The build includes working tree changes to tracked files. Add new files to
-Git before building or they will be left out.
-
-## SDK cache
-
-Each board selects its [toolchain](br2-sdk/configs) automatically. Run
-`make sdk-x86_64` or `make sdk-aarch64` to prepare one, or `make sdk` for both.
-Both SDKs include GCC, LLVM, Clang and LLD. Board builds use GCC by default.
-
-Native and container builds share `~/.cache/br2-sdk` by default. It contains
-Buildroot sources and package downloads in `download/buildroot/`, compiler
-results in `ccache/`, and relocatable SDK archives in `v1/<key>/`. Set
-`SDK_CACHE_DIR` to use another directory outside `OUTPUT_DIR`. Only trusted
-builders should have write access.
-
-The `tpmdd` toolchain vendor matches the shared SDK, not the image name.
-The build verifies the archive digest and relocates a workspace copy into
-`build/br2-sdk/`. `make clean-sdk` removes only those local copies.
-
-The cache key is the SHA-256 digest of `manifest.json`. The
-[manifest](br2-sdk/scripts/sdk-state.py) records the Buildroot source, toolchain
-configuration, recipe revision, host platform and tools, `SDK_HOST_CFLAGS`
-(default `-O2`), `SOURCE_DATE_EPOCH` and `SDK_BUILDER_ID`. Changing the
-overlay or job count leaves the key intact.
-
-For builds on multiple hosts, pin the builder image and set `SDK_BUILDER_ID`
-to its digest. To check reproducibility, compare archive checksums from clean
-builds at the same path. Buildroot embeds the original SDK location.
+`make sdk-x86_64` and `make sdk-aarch64` prepare the board toolchains.
+Native and container builds share `~/.cache/br2-sdk`. Set `SDK_CACHE_DIR`
+to change it; only trusted builders should have write access. `make clean-sdk`
+removes workspace copies and keeps the shared cache.
 
 ## License
 
-Puu OS is licensed under the [GNU General Public License](LICENSE), version 2
-or later. The [splash screen](br2-external/board/puu/splash.png) is licensed
-under [Creative Commons Attribution-ShareAlike 4.0 International][cc]. The
-logo uses [IBM Plex Mono](https://github.com/IBM/plex), licensed under the
-[SIL Open Font License 1.1][ofl].
+The source is [GPL-2.0-or-later](LICENSE). The [splash screen] is licensed
+under [CC BY-SA 4.0][cc]. The logo uses IBM Plex Mono ([OFL 1.1][ofl]).
 
+[bootc]: https://bootc.dev/
+[puu-install]: https://github.com/puu-os/install
+[installer layout]: https://github.com/puu-os/install#installed-disk-layout
+[Ternary Bonsai manifest]: overlay/usr/share/puu/vllm/models
+[`configs/`]: configs
+[`linux/`]: linux
+[`br2-external/`]: br2-external
+[`overlay/`]: overlay
+[splash screen]: br2-external/board/puu/splash.png
 [cc]: https://creativecommons.org/licenses/by-sa/4.0/
 [ofl]: https://openfontlicense.org/open-font-license-official-text/
