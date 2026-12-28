@@ -12,10 +12,14 @@ BOOTC_DEPENDENCIES = \
 	util-linux \
 	zstd
 
+# Puu ships no SELinux support, so re-enable only the other defaults.
 BOOTC_CARGO_BUILD_OPTS = \
 	--package bootc \
 	--package bootc-initramfs-setup \
-	--package system-reinstall-bootc
+	--package system-reinstall-bootc \
+	--no-default-features \
+	--features bootc/install-to-disk \
+	--features bootc-initramfs-setup/pre-6.15
 
 # Skip manpages and completions to avoid host cargo invocations during install.
 define BOOTC_INSTALL_TARGET_CMDS
