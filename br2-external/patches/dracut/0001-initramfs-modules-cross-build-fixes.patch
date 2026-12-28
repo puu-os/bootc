@@ -43,17 +43,6 @@
  ConditionPathExists=/usr/lib/initrd-release
  ConditionDirectoryNotEmpty=|/var/lib/dracut/hooks/pre-mount
  ConditionDirectoryNotEmpty=|/etc/dracut/hooks/pre-mount
---- a/modules.d/77initqueue/module-setup.sh
-+++ b/modules.d/77initqueue/module-setup.sh
-@@ -17,7 +17,7 @@ install() {
-         inst_simple "$systemdsystemunitdir"/initrd.target.wants/dracut-initqueue.service
- 
-         # Enable systemd type unit(s)
--        $SYSTEMCTL -q --root "$initdir" enable dracut-initqueue.service
-+        $SYSTEMCTL -q --root "$initdir" add-wants initrd.target dracut-initqueue.service
-     fi
- 
-     dracut_need_initqueue
 --- a/modules.d/80base/module-setup.sh
 +++ b/modules.d/80base/module-setup.sh
 @@ -55,7 +55,7 @@ install() {
