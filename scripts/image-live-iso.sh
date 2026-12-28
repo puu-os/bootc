@@ -5,6 +5,7 @@
 
 set -euo pipefail
 
+: "${BOARD:?BOARD is required}"
 : "${TARGET_DIR:?TARGET_DIR must be set by Buildroot}"
 : "${BINARIES_DIR:?BINARIES_DIR must be set by Buildroot}"
 : "${HOST_DIR:?HOST_DIR must be set by Buildroot}"
@@ -31,7 +32,7 @@ sdboot="${TARGET_DIR}/usr/lib/systemd/boot/efi/${PUU_EFI_SDBOOT_NAME}"
 rootfs_squashfs="${BINARIES_DIR}/rootfs-live.squashfs"
 oci_archive="${BINARIES_DIR}/image.tar"
 manifest="${BINARIES_DIR}/image.manifest"
-output_iso="puu_${PUU_ARCH}.iso"
+output_iso="${BOARD}.iso"
 output_alias="${output_iso%.iso}-${puu_version}.iso"
 cmdline="puu.live SYSTEMD_SULOGIN_FORCE=1 root=live:LABEL=@ISO_VOLUME_ID@ puu.iso=@ISO_VOLUME_ID@ puu.boot-partuuid=@BOOT_PARTUUID@ ro rd.live.image rd.overlay systemd.gpt_auto=0${PUU_CMDLINE_EXTRA} quiet splash plymouth.ignore-serial-consoles plymouth.use-simpledrm vt.global_cursor_default=0 console=tty0"
 image_inputs=("${rootfs_squashfs}" "${oci_archive}" "${manifest}"

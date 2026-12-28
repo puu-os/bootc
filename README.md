@@ -12,6 +12,11 @@ model is enabled by default.
 Run `make help` for targets and options, or `make list` for boards. On
 macOS, use `gmake` in place of `make`.
 
+Every build writes the OCI archive `image.tar` and `image.manifest` to
+`build/<BOARD>/images/`.
+The build does not publish images. Run `make help BOARD=<BOARD>` to see the
+update image reference.
+
 Signing commands run on the host. The key command prints encrypted Cosign
 or Sigstore PEM keys in signing order. The password command prints their
 shared passphrase. Keep secrets out of the command text.

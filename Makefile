@@ -6,7 +6,6 @@ SHELL := bash
 .SHELLFLAGS := -euo pipefail -c
 
 PUU_VERSION           ?= 1
-PUU_VARIANT           ?= gnome
 
 .DEFAULT_GOAL := default
 include br2-sdk/Makefile
@@ -29,27 +28,37 @@ ifdef BOARD
 ifneq ($(firstword $(filter $(BOARDS),$(BOARD))),$(BOARD))
 $(error unknown BOARD=$(BOARD); see `make list`)
 endif
-board_config := $(file < configs/$(BOARD)_defconfig)
+override board_config := $(file < configs/$(BOARD)_defconfig)
 ifneq ($(filter BR2_x86_64=y,$(board_config)),)
-SDK_ARCH := x86_64
+override SDK_ARCH := x86_64
 else ifneq ($(filter BR2_aarch64=y BR2_TOOLCHAIN_EXTERNAL_CUSTOM_PREFIX="aarch64-%,$(board_config)),)
-SDK_ARCH := aarch64
+override SDK_ARCH := aarch64
 else
-SDK_ARCH :=
+override SDK_ARCH :=
 endif
 ifeq ($(SDK_ARCH),)
 $(error configs/$(BOARD)_defconfig must select BR2_x86_64 or BR2_aarch64)
 endif
-PUU_ARCH := $(if $(filter x86_64,$(SDK_ARCH)),x64,arm64)
+override PUU_ARCH := $(if $(filter x86_64,$(SDK_ARCH)),x64,arm64)
+override PUU_VARIANT := $(patsubst BR2_PUU_VARIANT="%",%,$(filter BR2_PUU_VARIANT="%",$(board_config)))
+override board_imgref := $(patsubst BR2_PUU_TARGET_IMGREF="%",%,$(filter BR2_PUU_TARGET_IMGREF="%",$(board_config)))
+ifeq ($(PUU_VARIANT),)
+$(error configs/$(BOARD)_defconfig must set BR2_PUU_VARIANT)
+endif
+ifeq ($(board_imgref),)
+$(error configs/$(BOARD)_defconfig must set BR2_PUU_TARGET_IMGREF)
+endif
+override PUU_TARGET_IMGREF := $(or $(strip $(PUU_TARGET_IMGREF)),$(board_imgref))
 else
 SDK_ARCH :=
 PUU_ARCH :=
+override PUU_VARIANT :=
 endif
 
 override board_targets := configure build flatpak-update burn
 ifneq ($(filter $(board_targets),$(MAKECMDGOALS)),)
 ifndef BOARD
-$(error BOARD is required, e.g.: make build BOARD=puu_x64)
+$(error BOARD is required, e.g.: make build BOARD=puu-gnome-x64)
 endif
 endif
 
@@ -71,7 +80,7 @@ endif
 
 export BOARD BOARD_DIR BUILDROOT_SRC_DIR
 export BUILDROOT_PATCH_LOCK BUILDROOT_PATCH_STAMP BUILDROOT_PATCH
-export PUU_VERSION PUU_VARIANT PUU_OVERLAY_DIR
+export PUU_VERSION PUU_VARIANT PUU_OVERLAY_DIR PUU_TARGET_IMGREF
 
 .PHONY: default help list $(board_targets) clean lint release publish
 
@@ -85,7 +94,7 @@ help: ## Show this help
 		'PUU_FLATPAK_PRESEED' '1: seed the live image (default), 0: skip' \
 		'PUU_COSIGN_KEY_CMD' 'Signing key command; set empty for unsigned builds' \
 		'PUU_COSIGN_PASSWORD_CMD' 'Signing passphrase command' \
-		'PUU_TARGET_IMGREF' "$${PUU_TARGET_IMGREF:-quay.io/puu/puu:$${PUU_VARIANT:-gnome}}"
+		'PUU_TARGET_IMGREF' "$${PUU_TARGET_IMGREF:-Update image reference; default from BOARD}"
 
 list: ## List available defconfigs
 	@printf '%s\n' $(BOARDS)
@@ -95,7 +104,7 @@ build: ## Incrementally build <BOARD> (FORCE=1 to run again)
 configure build: $(BUILDROOT_TARBALL) $(SDK_ROOT)configs/$(SDK_ARCH)_defconfig
 	@SDK_INSTALL_DIR=$$(env -u PUU_COSIGN_KEY_CMD -u PUU_COSIGN_PASSWORD_CMD "$(SDK_BUILD)" "$(SDK_ARCH)")
 	export SDK_INSTALL_DIR
-	./scripts/buildroot-board.sh "$@"
+	PUU_ARCH="$(PUU_ARCH)" ./scripts/buildroot-board.sh "$@"
 
 flatpak-update: ## Update the pinned Flatpak snapshot for <BOARD>
 	PUU_ARCH="$(PUU_ARCH)" BR2_EXTERNAL_PUU_PATH="$(CURDIR)/br2-external" ./scripts/flatpak-update.sh

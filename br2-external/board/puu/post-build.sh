@@ -33,9 +33,9 @@ install -Dm644 "${BASH_SOURCE%/*}/splash.png" \
   install -m644 "${mime_tmp}/mime.cache" "${TARGET_DIR}/usr/share/mime/mime.cache"
 )
 
-puu_variant="${PUU_VARIANT:-gnome}"
+puu_variant="${PUU_VARIANT:?PUU_VARIANT must be set by the board build}"
 puu_version="${PUU_VERSION:-1}"
-target_imgref="${PUU_TARGET_IMGREF:-quay.io/puu/puu:${puu_variant}}"
+target_imgref="${PUU_TARGET_IMGREF:?PUU_TARGET_IMGREF must be set by the board build}"
 target_repo="${target_imgref%@*}"
 target_name="${target_repo##*/}"
 if [[ "${target_name}" == *:* ]]; then

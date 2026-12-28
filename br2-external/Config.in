@@ -1,6 +1,12 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) Opinsys Oy 2026
 
+config BR2_PUU_VARIANT
+	string "Puu variant ID"
+
+config BR2_PUU_TARGET_IMGREF
+	string "Puu update image reference"
+
 source "$BR2_EXTERNAL_PUU_PATH/package/composefs/Config.in"
 source "$BR2_EXTERNAL_PUU_PATH/package/bootc/Config.in"
 source "$BR2_EXTERNAL_PUU_PATH/package/flannel-cni-plugin/Config.in"

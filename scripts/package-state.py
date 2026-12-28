@@ -50,6 +50,8 @@ _CONFIG_METADATA = frozenset(
         "BR2_GOOGLE_MIRROR",
         "BR2_EXTERNAL_NAMES",
         "BR2_HAVE_DOT_CONFIG",
+        "BR2_PUU_VARIANT",
+        "BR2_PUU_TARGET_IMGREF",
         "BR2_TARGET_ROOTFS_OCI_LABELS",
     }
 )
@@ -648,6 +650,7 @@ class PackageCollector:
                 "BR2_DL_DIR",
                 "PUU_VERSION",
                 "PUU_VARIANT",
+                "PUU_TARGET_IMGREF",
                 "PUU_LINUX_DIR",
             }
         }

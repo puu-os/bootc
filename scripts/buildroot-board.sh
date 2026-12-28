@@ -14,6 +14,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 : "${BOARD_DIR:?BOARD_DIR is required}"
 : "${BUILDROOT_SRC_DIR:?BUILDROOT_SRC_DIR is required}"
 : "${SDK_INSTALL_DIR:?SDK_INSTALL_DIR is required}"
+: "${PUU_ARCH:?PUU_ARCH is required}"
 SDK_INSTALL_STAMP="${SDK_INSTALL_DIR}/.archive-sha256"
 SDK_ARCHIVE_SHA256=$(<"${SDK_INSTALL_STAMP}")
 if [[ ! ${SDK_ARCHIVE_SHA256} =~ ^[0-9a-f]{64}$ ]]; then
@@ -44,6 +45,7 @@ make_args=(
   BR2_DL_DIR="${BUILDROOT_DL_DIR}" SDK_INSTALL_DIR="${SDK_INSTALL_DIR}"
   SDK_ARCHIVE_SHA256="${SDK_ARCHIVE_SHA256}"
   PUU_VERSION="${PUU_VERSION}" PUU_VARIANT="${PUU_VARIANT}"
+  PUU_TARGET_IMGREF="${PUU_TARGET_IMGREF}"
   PUU_LINUX_DIR="${PWD}/linux"
   SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH}" BR2_CCACHE=y
 )
@@ -81,7 +83,6 @@ fi
 [[ "${command}" == build ]] || exit 0
 export TARGET_DIR="${BOARD_DIR}/target" BINARIES_DIR="${BOARD_DIR}/images"
 export HOST_DIR="${BOARD_DIR}/host" BR2_EXTERNAL_PUU_PATH="${external_dir}"
-export PUU_ARCH="${BOARD#puu_}"
 flatpak_key=disabled
 case "${PUU_FLATPAK_PRESEED:-1}" in
   1) flatpak_key=$(./scripts/flatpak-seed.sh --key) ;;
