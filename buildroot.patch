@@ -1211,10 +1211,9 @@ index 7f9a95ad..bb35cb3d 100644
 @@ -12,0 +15 @@ config BR2_PACKAGE_USBGUARD
 +	select BR2_PACKAGE_POLKIT
 diff --git a/package/usbguard/usbguard.mk b/package/usbguard/usbguard.mk
-index 5f6672d4..1fdbf15f 100644
 --- a/package/usbguard/usbguard.mk
 +++ b/package/usbguard/usbguard.mk
-@@ -15,11 +15,11 @@ USBGUARD_CONF_OPTS = \
+@@ -15,11 +15,19 @@ USBGUARD_CONF_OPTS = \
  	--with-bundled-catch \
  	--with-bundled-pegtl \
  	--disable-debug-build \
@@ -1225,7 +1224,15 @@ index 5f6672d4..1fdbf15f 100644
  	--disable-umockdev
 
 -USBGUARD_DEPENDENCIES += libqb protobuf
-+USBGUARD_DEPENDENCIES += dbus libqb polkit protobuf
++USBGUARD_DEPENDENCIES += \
++	dbus \
++	host-libglib2 \
++	host-libxml2 \
++	host-libxslt \
++	libglib2 \
++	libqb \
++	polkit \
++	protobuf
 
  ifeq ($(BR2_PACKAGE_LIBSODIUM),y)
  USBGUARD_CONF_OPTS += --with-crypto-library=sodium
