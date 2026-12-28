@@ -71,6 +71,15 @@ $(error BOARD is required, e.g.: make build BOARD=puu-gnome-x64)
 endif
 endif
 
+ifeq ($(PUU_VARIANT),core)
+ifneq ($(filter flatpak-update,$(MAKECMDGOALS)),)
+$(error flatpak-update is not supported for BOARD=$(BOARD); Core does not include Flatpak)
+endif
+ifneq ($(filter burn,$(MAKECMDGOALS)),)
+$(error burn is not supported for BOARD=$(BOARD); Core does not produce an ISO)
+endif
+endif
+
 ifneq ($(filter $(native_build_targets),$(MAKECMDGOALS)),)
 BUILDROOT_PATCH_KEY   := $(firstword $(shell sha256sum -- "$(BUILDROOT_PATCH)"))
 ifeq ($(BUILDROOT_PATCH_KEY),)
@@ -98,12 +107,16 @@ export PUU_VERSION PUU_VARIANT PUU_OVERLAY_DIR PUU_TARGET_IMGREF
 default: help
 
 help: ## Show this help
-	@awk -F ':[^#]*## ?' '/^[a-z_-]+:[^#]*##/{printf "  make %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@awk -F ':[^#]*## ?' '\
+		ENVIRON["PUU_VARIANT"] == "core" && ($$1 == "burn" || $$1 == "flatpak-update") { next } \
+		/^[a-z_-]+:[^#]*##/ { printf "  make %-20s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 	@printf '\n'
 	@printf '  %-25s %s\n' \
 		'BOARD' '$(BOARDS)' \
 		'PUU_CONTAINER' 'empty: native (default), docker: Docker, container: Apple container'
+ifneq ($(PUU_VARIANT),core)
 	@printf '  %-25s %s\n' 'PUU_FLATPAK_PRESEED' '1: seed the live image (default), 0: skip'
+endif
 	@printf '  %-25s %s\n' \
 		'PUU_COSIGN_KEY_CMD' 'Signing key command; set empty for unsigned builds' \
 		'PUU_COSIGN_PASSWORD_CMD' 'Signing passphrase command' \

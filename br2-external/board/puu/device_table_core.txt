@@ -1,0 +1,5 @@
+/etc/usbguard/rules.d d 700 0 0 - - - - -
+/var/empty d 755 0 0 - - - - -
+/var/www r -1 www-data www-data - - - - -
+/var/spool/lpd r -1 lp lp - - - - -
+/run/dbus r -1 dbus dbus - - - - -

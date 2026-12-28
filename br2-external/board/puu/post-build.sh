@@ -16,24 +16,25 @@ PUU_ARCH="${2:?arch argument must be set (x64 or arm64)}"
 . "${BASH_SOURCE%/*}/image-lib.sh"
 init_puu_arch "${PUU_ARCH}"
 
-install -Dm644 "${BASH_SOURCE%/*}/splash.png" \
-  "${TARGET_DIR}/usr/share/plymouth/themes/puu/splash.png"
-
-# Buildroot generates mime.cache when shared-mime-info is installed, before
-# other packages and the overlay add their own definitions. Rebuild it from
-# the complete set.
-: "${STAGING_DIR:?STAGING_DIR must be set by Buildroot}"
-(
-  mime_tmp=$(mktemp -d)
-  trap 'rm -rf -- "${mime_tmp}"' EXIT
-  mkdir -p "${mime_tmp}/packages"
-  cp "${STAGING_DIR}/usr/share/mime/packages/"*.xml "${mime_tmp}/packages/"
-  cp "${TARGET_DIR}/usr/share/mime/packages/"*.xml "${mime_tmp}/packages/"
-  "${HOST_DIR}/bin/update-mime-database" "${mime_tmp}"
-  install -m644 "${mime_tmp}/mime.cache" "${TARGET_DIR}/usr/share/mime/mime.cache"
-)
-
 puu_variant="${PUU_VARIANT:?PUU_VARIANT must be set by the board build}"
+if [[ "${puu_variant}" != core ]]; then
+  install -Dm644 "${BASH_SOURCE%/*}/splash.png" \
+    "${TARGET_DIR}/usr/share/plymouth/themes/puu/splash.png"
+
+  # Buildroot generates mime.cache when shared-mime-info is installed, before
+  # other packages and the overlay add their own definitions. Rebuild it from
+  # the complete set.
+  : "${STAGING_DIR:?STAGING_DIR must be set by Buildroot}"
+  (
+    mime_tmp=$(mktemp -d)
+    trap 'rm -rf -- "${mime_tmp}"' EXIT
+    mkdir -p "${mime_tmp}/packages"
+    cp "${STAGING_DIR}/usr/share/mime/packages/"*.xml "${mime_tmp}/packages/"
+    cp "${TARGET_DIR}/usr/share/mime/packages/"*.xml "${mime_tmp}/packages/"
+    "${HOST_DIR}/bin/update-mime-database" "${mime_tmp}"
+    install -m644 "${mime_tmp}/mime.cache" "${TARGET_DIR}/usr/share/mime/mime.cache"
+  )
+fi
 puu_version="${PUU_VERSION:-1}"
 target_imgref="${PUU_TARGET_IMGREF:?PUU_TARGET_IMGREF must be set by the board build}"
 target_repo="${target_imgref%@*}"
@@ -46,6 +47,7 @@ write_os_release() {
   local variant_title
   case "${puu_variant}" in
     gnome) variant_title="GNOME" ;;
+    core)  variant_title="Core" ;;
     *)     variant_title="${puu_variant}" ;;
   esac
 
@@ -237,13 +239,15 @@ if [ -d "${TARGET_DIR}/usr/${pixbuf_module_dir}/loaders" ]; then
     fi
   done
 fi
-mkdir -p "${TARGET_DIR}/etc"/{pulse/default.pa.d,tcb}
+mkdir -p "${TARGET_DIR}/etc/tcb"
 
 write_os_release
 rm -f "${TARGET_DIR}/usr/share/dbus-1/services/org.freedesktop.systemd1.service"
-chmod 0440 \
-  "${TARGET_DIR}/etc/sudoers.d/10-puu-wheel" \
-  "${TARGET_DIR}/usr/share/puu/live/sudoers-nopasswd"
+chmod 0440 "${TARGET_DIR}/etc/sudoers.d/10-puu-wheel"
+if [[ "${puu_variant}" != core ]]; then
+  mkdir -p "${TARGET_DIR}/etc/pulse/default.pa.d"
+  chmod 0440 "${TARGET_DIR}/usr/share/puu/live/sudoers-nopasswd"
+fi
 
 if [ "${PUU_ARCH}" = x64 ] && [ ! -e "${TARGET_DIR}/lib64" ]; then
   ln -s lib "${TARGET_DIR}/lib64"

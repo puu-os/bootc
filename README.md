@@ -3,9 +3,9 @@
 
 # Puu OS
 
-Puu OS builds a [bootc] image and a bootable installer ISO for x86-64 and
-ARM64. The image includes GNOME, K3s, Open WebUI, and LiteLLM. No inference
-model is enabled by default.
+Puu OS builds [bootc] images for x86-64 and ARM64 with K3s, Open WebUI,
+and LiteLLM. Core is headless; GNOME includes a desktop. No inference model
+is enabled by default.
 
 ## Build
 
@@ -13,7 +13,7 @@ Run `make help` for targets and options, or `make list` for boards. On
 macOS, use `gmake` in place of `make`.
 
 Every build writes the OCI archive `image.tar` and `image.manifest` to
-`build/<BOARD>/images/`.
+`build/<BOARD>/images/`. Only GNOME builds add the live ISO `<BOARD>.iso`.
 The build does not publish images. Run `make help BOARD=<BOARD>` to see the
 update image reference.
 

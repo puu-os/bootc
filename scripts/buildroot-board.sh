@@ -84,11 +84,13 @@ fi
 export TARGET_DIR="${BOARD_DIR}/target" BINARIES_DIR="${BOARD_DIR}/images"
 export HOST_DIR="${BOARD_DIR}/host" BR2_EXTERNAL_PUU_PATH="${external_dir}"
 flatpak_key=disabled
-case "${PUU_FLATPAK_PRESEED:-1}" in
-  1) flatpak_key=$(./scripts/flatpak-seed.sh --key) ;;
-  0) ;;
-  *) echo 'PUU_FLATPAK_PRESEED must be 0 or 1' >&2; exit 1 ;;
-esac
+if [[ "${PUU_VARIANT}" != core ]]; then
+  case "${PUU_FLATPAK_PRESEED:-1}" in
+    1) flatpak_key=$(./scripts/flatpak-seed.sh --key) ;;
+    0) ;;
+    *) echo 'PUU_FLATPAK_PRESEED must be 0 or 1' >&2; exit 1 ;;
+  esac
+fi
 
 . scripts/cosign.sh
 
@@ -130,7 +132,38 @@ prepare_overlay() {
     echo 'refusing a symlinked rootfs overlay' >&2
     return 1
   fi
-  git -C "${source}" ls-files -z --cached --deduplicate -- . | LC_ALL=C sort -z > "${scratch}/tracked"
+  local -a exclude=()
+  if [[ "${PUU_VARIANT}" == core ]]; then
+    local -a desktop_paths=(
+      etc/pam.d/{gdm-autologin,gdm-launch-environment,gdm-password}
+      etc/plymouth
+      usr/lib/bootc/kargs.d/{10-puu-plymouth,15-puu-arm64-plymouth}.toml
+      usr/lib/dracut/{dracut.conf.d/35-puu-live.conf,modules.d/91puu-live}
+      usr/lib/environment.d/10-puu-gtk-renderer.conf
+      usr/lib/puu/puu-live-setup
+      usr/lib/systemd/system/flatpak-sync.{service,timer}
+      usr/lib/systemd/system/{gdm.service.d/10-puu-ordering.conf,puu-gdm-pulse-cookie.service}
+      usr/lib/systemd/system/puu-firstboot-homectl.service
+      usr/lib/systemd/system/{,multi-user.target.wants/}puu-live-setup.service
+      usr/lib/systemd/system/fwupd-refresh.timer.d/10-puu-live.conf
+      usr/lib/systemd/user/org.gnome.Shell@user.service.d/10-puu-rt-scheduling.conf
+      usr/lib/systemd/user/puu-bootc-notify.{path,service}
+      usr/lib/tmpfiles.d/puu-gdm-pulse.conf
+      usr/lib/user-tmpfiles.d/puu-{evolution,wireplumber}.conf
+      usr/libexec/puu/puu-{ensure-gdm-pulse-cookie,firstboot-homectl,flatpak-sync}
+      usr/share/flatpak/remotes.d/flathub.flatpakrepo
+      usr/share/mime/packages/image-jxl.xml
+      usr/share/plymouth
+      usr/share/polkit-1/rules.d/50-puu-{gdm,live-networkmanager}.rules
+      usr/share/puu/{flatpaks.list,live}
+    )
+    local path
+    for path in "${desktop_paths[@]}"; do
+      exclude+=(":(exclude,literal)${path}")
+    done
+  fi
+  git -C "${source}" ls-files -z --cached --deduplicate -- . "${exclude[@]}" |
+    LC_ALL=C sort -z > "${scratch}/tracked"
   (cd "${source}" && find . \( -type f -o -type l \) -printf '%P\0') | LC_ALL=C sort -z > "${scratch}/present"
   rm -rf -- "${scratch}/overlay"
   mkdir "${scratch}/overlay"
@@ -156,6 +189,9 @@ while IFS= read -r name; do
     PUU_COSIGN_*|*PASSWORD*|*TOKEN*|*SECRET*) continue ;;
     *_OVERRIDE_SRCDIR) has_overrides=true ;;
   esac
+  if [[ "${PUU_VARIANT}" == core && "${name}" == PUU_FLATPAK_PRESEED ]]; then
+    continue
+  fi
   input_args+=(--value "${name}=${!name}")
 done <<< "${env_names}"
 prepare_overlay
@@ -163,14 +199,16 @@ overlay_key=$(cd "${scratch}" && "${state[@]}" key --path overlay)
 input_key=$("${state[@]}" "${input_args[@]}" --value "overlay=${overlay_key}")
 configuration_key=$("${state[@]}" key --path "${BOARD_DIR}/.config")
 
-outputs=(--metadata-path "${BOARD_DIR}/images/${BOARD}.iso"
-  --metadata-path "${BOARD_DIR}/images/image.tar"
+outputs=(--metadata-path "${BOARD_DIR}/images/image.tar"
   --path "${BOARD_DIR}/images/image.manifest"
-  --metadata-path "${BOARD_DIR}/images/rootfs.squashfs"
-  --metadata-path "${BOARD_DIR}/images/rootfs-live.squashfs"
   --path "${BOARD_DIR}/images/image-${PUU_VERSION}.tar"
-  --path "${BOARD_DIR}/images/image-${PUU_VERSION}.manifest"
-  --path "${BOARD_DIR}/images/${BOARD}-${PUU_VERSION}.iso")
+  --path "${BOARD_DIR}/images/image-${PUU_VERSION}.manifest")
+if [[ "${PUU_VARIANT}" != core ]]; then
+  outputs+=(--metadata-path "${BOARD_DIR}/images/${BOARD}.iso"
+    --metadata-path "${BOARD_DIR}/images/rootfs.squashfs"
+    --metadata-path "${BOARD_DIR}/images/rootfs-live.squashfs"
+    --path "${BOARD_DIR}/images/${BOARD}-${PUU_VERSION}.iso")
+fi
 if [[ -n "${key_identity}" ]]; then
   outputs+=(--path "${BOARD_DIR}/images/cosign"
     --metadata-path "${BOARD_DIR}/images/image.signed")
@@ -258,17 +296,21 @@ if [[ "${modules_changed}" == true ]]; then
 fi
 
 PUU_PUBLIC_KEYS="${public_keys}" make "${make_args[@]}" BR2_ROOTFS_OVERLAY="${scratch}/overlay"
-PUU_OVERLAY_DIR="${scratch}/overlay" PUU_FLATPAK_KEY="${flatpak_key}" \
-  ./scripts/image-live-rootfs.sh
+if [[ "${PUU_VARIANT}" != core ]]; then
+  PUU_OVERLAY_DIR="${scratch}/overlay" PUU_FLATPAK_KEY="${flatpak_key}" \
+    ./scripts/image-live-rootfs.sh
+fi
 ./scripts/image-sign.sh "${secrets_dir}" "${public_keys}"
 if [[ -n "${secrets_dir}" ]]; then
   rm -- "${secrets_dir}/passphrase" "${secrets_dir}"/key-*.private
 fi
-./scripts/image-live-iso.sh
+if [[ "${PUU_VARIANT}" != core ]]; then
+  ./scripts/image-live-iso.sh
+fi
 
 current_key_identity=$(signing_identity)
 current_flatpak_key=disabled
-if [[ "${PUU_FLATPAK_PRESEED:-1}" == 1 ]]; then
+if [[ "${flatpak_key}" != disabled ]]; then
   current_flatpak_key=$(./scripts/flatpak-seed.sh --key)
 fi
 prepare_overlay
