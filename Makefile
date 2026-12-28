@@ -22,7 +22,7 @@ endif
 include br2-sdk/Makefile
 OVERLAY               ?= overlay
 PUU_OVERLAY_DIR       := $(abspath $(OVERLAY))
-ifeq ($(wildcard $(PUU_OVERLAY_DIR)/.),)
+ifeq ($(and $(PUU_OVERLAY_DIR),$(wildcard $(PUU_OVERLAY_DIR)/.)),)
 $(error OVERLAY=$(OVERLAY) is not a directory)
 endif
 BOARD_DIR             := $(abspath $(OUTPUT_DIR)/$(BOARD))
