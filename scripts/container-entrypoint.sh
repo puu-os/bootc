@@ -5,16 +5,17 @@
 
 set -euo pipefail
 
+: "${BOARD:?BOARD is required}"
 readonly workspace=/workspace
-readonly artifacts_dir=${workspace}/build
-readonly output_dir=${OUTPUT_DIR:-${artifacts_dir}}
+readonly artifacts_dir="/artifacts/${BOARD}"
+readonly output_dir=/build
 
 if ((EUID == 0)); then
   workspace_uid=$(stat -c %u "${workspace}")
   workspace_gid=$(stat -c %g "${workspace}")
 
   install -d -m 0755 -o "${workspace_uid}" -g "${workspace_gid}" \
-    "${HOME}" "${artifacts_dir}" "${output_dir}"
+    "${HOME}" "${output_dir}"
 
   if ((workspace_uid != 0)); then
     if ! getent group "${workspace_gid}" >/dev/null; then
@@ -35,30 +36,17 @@ if ((EUID == 0)); then
 fi
 
 cd "${workspace}"
-shopt -s nullglob
-
-defconfigs=(configs/*_defconfig)
-if ((${#defconfigs[@]} == 0)); then
-  echo "error: no defconfigs found in ${workspace}/configs" >&2
-  exit 1
+export PUU_COSIGN_KEY_CMD='' PUU_COSIGN_PASSWORD_CMD=''
+if [[ -d /run/puu-signing ]]; then
+  export PUU_COSIGN_KEY_CMD='cat /run/puu-signing/keys'
+  export PUU_COSIGN_PASSWORD_CMD='cat /run/puu-signing/passphrase'
 fi
 
-for defconfig in "${defconfigs[@]}"; do
-  board=${defconfig##*/}
-  board=${board%_defconfig}
-  if [[ ! "${board}" =~ ^[A-Za-z0-9][A-Za-z0-9_-]*$ ]]; then
-    echo "error: invalid board name: ${board}" >&2
-    exit 1
-  fi
-  make build BOARD="${board}" OUTPUT_DIR="${output_dir}"
+make build BOARD="${BOARD}" OUTPUT_DIR="${output_dir}"
 
-  if [[ "${output_dir}" != "${artifacts_dir}" ]]; then
-    install -d "${artifacts_dir}/${board}"
-    rsync --archive --delete --filter='risk /images/cosign/***' \
-      --filter='risk /images/image.signed/***' --filter='risk /images/cosign.pub' \
-      --filter='protect *' \
-      "${output_dir}/${board}/.config" \
-      "${output_dir}/${board}/images" \
-      "${artifacts_dir}/${board}/"
-  fi
-done
+board_dir="${output_dir}/${BOARD}"
+install -d "${artifacts_dir}"
+rsync --archive --delete --filter='risk /images/cosign/***' \
+  --filter='risk /images/image.signed/***' --filter='risk /images/cosign.pub' \
+  --filter='protect *' \
+  "${board_dir}/.config" "${board_dir}/images" "${artifacts_dir}/"

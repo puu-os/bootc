@@ -21,15 +21,10 @@ Signing commands run on the host. The key command prints encrypted Cosign
 or Sigstore PEM keys in signing order. The password command prints their
 shared passphrase. Keep secrets out of the command text.
 
-To build both unsigned images with Docker:
-
-```sh
-PUU_COSIGN_KEY_CMD= ./scripts/container-build.sh
-```
-
 Board defconfigs are in [configs/], kernel configs in [linux/], and
 Buildroot packages in [br2-external/]. The build copies only Git-tracked
-files from the [overlay/].
+files from the [overlay/]. A container build needs the overlay inside the
+workspace.
 
 ## Install
 

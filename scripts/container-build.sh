@@ -5,64 +5,69 @@
 
 set -euo pipefail
 
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
+backend=${1:?expected container backend}
+: "${BOARD:?BOARD is required}"
 : "${PUU_COSIGN_KEY_CMD?Set PUU_COSIGN_KEY_CMD (empty for unsigned builds)}"
 export -n PUU_COSIGN_KEY_CMD PUU_COSIGN_PASSWORD_CMD
 
-CONTAINER=${CONTAINER:-docker}
+workspace=${PWD}
+resolved_overlay=$(realpath -- "${PUU_OVERLAY_DIR}")
+if [[ "${PUU_OVERLAY_DIR}/" != "${workspace}/"* || "${resolved_overlay}/" != "${workspace}/"* ]]; then
+  printf 'error: container builds require OVERLAY inside the workspace: %s\n' "${PUU_OVERLAY_DIR}" >&2
+  exit 1
+fi
+relative_overlay=${PUU_OVERLAY_DIR#"${workspace}"}
+relative_overlay=${relative_overlay#/}
+
+sdk_cache=${SDK_CACHE_DIR:-${HOME}/.cache/br2-sdk}
+mkdir -p -- "${sdk_cache}" "${OUTPUT_DIR:?OUTPUT_DIR is empty}"
+sdk_cache=$(realpath -- "${sdk_cache}")
+artifacts_dir=$(realpath -- "${OUTPUT_DIR}")
+
+run_args=(
+  --env "BOARD=${BOARD}"
+  --env "OVERLAY=${relative_overlay:-.}"
+  --env SDK_CACHE_DIR=/br2-sdk-cache
+  --mount "type=bind,source=${sdk_cache},target=/br2-sdk-cache"
+  --mount "type=bind,source=${artifacts_dir},target=/artifacts"
+  --mount "type=bind,source=${workspace},target=/workspace"
+)
+for var in FORCE PUU_VERSION PUU_TARGET_IMGREF PUU_FLATPAK_PRESEED \
+    SDK_BUILDER_ID SDK_HOST_CFLAGS SOURCE_DATE_EPOCH BUILDROOT_JOBS \
+    BUILDROOT_VERSION BUILDROOT_HASH BUILDROOT_URL; do
+  if [[ ${!var+x} ]]; then
+    run_args+=(--env "${var}=${!var}")
+  fi
+done
+
 limits=(
   --cpus "${CONTAINER_CPUS:-8}"
   --memory "${CONTAINER_MEMORY:-16G}"
 )
-container_kind=${CONTAINER##*/}
 
 build_args=(--tag puu-builder:latest)
-if [ "${container_kind}" = container ]; then
-  "${CONTAINER}" system status >/dev/null 2>&1 || "${CONTAINER}" system start
-  build_args=(
-    "${limits[@]}"
-    "${build_args[@]}"
-  )
+if [[ "${backend}" == container ]]; then
+  "${backend}" system status >/dev/null 2>&1 || "${backend}" system start
+  build_args+=("${limits[@]}")
 fi
 
 for volume in puu-build puu-cache; do
-  "${CONTAINER}" volume inspect "${volume}" >/dev/null 2>&1 ||
-    "${CONTAINER}" volume create "${volume}" >/dev/null
+  "${backend}" volume inspect "${volume}" >/dev/null 2>&1 ||
+    "${backend}" volume create "${volume}" >/dev/null
 done
 
-sdk_cache=${SDK_CACHE_DIR:-${HOME}/.cache/br2-sdk}
-mkdir -p -- "${sdk_cache}"
-sdk_cache=$(realpath -- "${sdk_cache}")
-run_args=(--env OUTPUT_DIR=/build --env SDK_CACHE_DIR=/br2-sdk-cache
-  --mount "type=bind,src=${sdk_cache},dst=/br2-sdk-cache")
-for var in $(compgen -v PUU_); do
-  [[ ${var} != PUU_COSIGN_* ]] || continue
-  run_args+=(--env "${var}")
-done
-for var in SDK_BUILDER_ID SDK_HOST_CFLAGS SOURCE_DATE_EPOCH; do
-  if [[ -v "$var" ]]; then
-    run_args+=(--env "$var")
-  fi
-done
-
-"${CONTAINER}" build "${build_args[@]}" .
+"${backend}" build "${build_args[@]}" .
 . scripts/cosign.sh
 if [[ -n "${secrets_dir}" ]]; then
-  # Bind individual files so the detached build retains them after cleanup.
-  run_args+=(--volume "${secrets_dir}/keys:/run/puu-signing/keys:ro"
-    --volume "${secrets_dir}/passphrase:/run/puu-signing/passphrase:ro"
-    --env 'PUU_COSIGN_KEY_CMD=cat /run/puu-signing/keys'
-    --env 'PUU_COSIGN_PASSWORD_CMD=cat /run/puu-signing/passphrase')
-else
-  run_args+=(--env PUU_COSIGN_KEY_CMD=)
+  run_args+=(--mount "type=bind,source=${secrets_dir},target=/run/puu-signing,readonly")
 fi
 
-"${CONTAINER}" run \
-  -d \
+"${backend}" run \
+  --rm \
   --init \
   "${limits[@]}" \
   "${run_args[@]}" \
-  --volume "${PWD}:/workspace" \
   --volume puu-build:/build \
   --volume puu-cache:/cache \
-  puu-builder:latest
+  puu-builder:latest /usr/local/bin/container-entrypoint

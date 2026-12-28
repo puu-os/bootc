@@ -8,6 +8,17 @@ SHELL := bash
 PUU_VERSION           ?= 1
 
 .DEFAULT_GOAL := default
+
+override native_build_targets := configure build
+ifneq ($(and $(filter build,$(MAKECMDGOALS)),$(PUU_CONTAINER)),)
+ifneq ($(PUU_CONTAINER),docker)
+ifneq ($(PUU_CONTAINER),container)
+$(error invalid PUU_CONTAINER; expected empty, docker or container)
+endif
+endif
+override native_build_targets := configure
+endif
+
 include br2-sdk/Makefile
 OVERLAY               ?= overlay
 PUU_OVERLAY_DIR       := $(abspath $(OVERLAY))
@@ -17,10 +28,8 @@ endif
 BOARD_DIR             := $(abspath $(OUTPUT_DIR)/$(BOARD))
 STAMP_DIR             := $(BOARD_DIR)/stamp
 BUILDROOT_PATCH       := $(CURDIR)/buildroot.patch
-BUILDROOT_PATCH_KEY   := $(firstword $(shell sha256sum -- "$(BUILDROOT_PATCH)"))
 BUILDROOT_SRC_DIR     := $(BOARD_DIR)/src/$(BUILDROOT_HASH)/buildroot-$(BUILDROOT_VERSION)
 BUILDROOT_PATCH_LOCK  := $(abspath $(OUTPUT_DIR))/.locks/$(BOARD).patch
-BUILDROOT_PATCH_STAMP := $(STAMP_DIR)/$(BUILDROOT_VERSION)/$(BUILDROOT_HASH)/$(BUILDROOT_PATCH_KEY)/patch
 
 override BOARDS       := $(patsubst configs/%_defconfig,%,$(wildcard configs/*_defconfig))
 
@@ -62,10 +71,12 @@ $(error BOARD is required, e.g.: make build BOARD=puu-gnome-x64)
 endif
 endif
 
-ifneq ($(filter configure build,$(MAKECMDGOALS)),)
+ifneq ($(filter $(native_build_targets),$(MAKECMDGOALS)),)
+BUILDROOT_PATCH_KEY   := $(firstword $(shell sha256sum -- "$(BUILDROOT_PATCH)"))
 ifeq ($(BUILDROOT_PATCH_KEY),)
 $(error cannot hash $(BUILDROOT_PATCH))
 endif
+BUILDROOT_PATCH_STAMP := $(STAMP_DIR)/$(BUILDROOT_VERSION)/$(BUILDROOT_HASH)/$(BUILDROOT_PATCH_KEY)/patch
 endif
 
 ifneq ($(filter build,$(MAKECMDGOALS)),)
@@ -91,7 +102,9 @@ help: ## Show this help
 	@printf '\n'
 	@printf '  %-25s %s\n' \
 		'BOARD' '$(BOARDS)' \
-		'PUU_FLATPAK_PRESEED' '1: seed the live image (default), 0: skip' \
+		'PUU_CONTAINER' 'empty: native (default), docker: Docker, container: Apple container'
+	@printf '  %-25s %s\n' 'PUU_FLATPAK_PRESEED' '1: seed the live image (default), 0: skip'
+	@printf '  %-25s %s\n' \
 		'PUU_COSIGN_KEY_CMD' 'Signing key command; set empty for unsigned builds' \
 		'PUU_COSIGN_PASSWORD_CMD' 'Signing passphrase command' \
 		'PUU_TARGET_IMGREF' "$${PUU_TARGET_IMGREF:-Update image reference; default from BOARD}"
@@ -101,10 +114,16 @@ list: ## List available defconfigs
 
 configure: ## Force <BOARD> configuration
 build: ## Incrementally build <BOARD> (FORCE=1 to run again)
-configure build: $(BUILDROOT_TARBALL) $(SDK_ROOT)configs/$(SDK_ARCH)_defconfig
+$(native_build_targets): $(BUILDROOT_TARBALL) $(SDK_ROOT)configs/$(SDK_ARCH)_defconfig
 	@SDK_INSTALL_DIR=$$(env -u PUU_COSIGN_KEY_CMD -u PUU_COSIGN_PASSWORD_CMD "$(SDK_BUILD)" "$(SDK_ARCH)")
 	export SDK_INSTALL_DIR
 	PUU_ARCH="$(PUU_ARCH)" ./scripts/buildroot-board.sh "$@"
+
+ifeq ($(native_build_targets),configure)
+export OUTPUT_DIR
+build:
+	@./scripts/container-build.sh "$(PUU_CONTAINER)"
+endif
 
 flatpak-update: ## Update the pinned Flatpak snapshot for <BOARD>
 	PUU_ARCH="$(PUU_ARCH)" BR2_EXTERNAL_PUU_PATH="$(CURDIR)/br2-external" ./scripts/flatpak-update.sh
