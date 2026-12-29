@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) Opinsys Oy 2026
+
+config BR2_PACKAGE_LIBCBOR
+	bool "libcbor"
+	help
+	  A C library for encoding and decoding Concise Binary Object
+	  Representation (CBOR).
+
+	  https://github.com/PJK/libcbor

@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) Opinsys Oy 2026
+
+LIBCBOR_VERSION = 0.15.2
+LIBCBOR_SITE = $(call github,PJK,libcbor,v$(LIBCBOR_VERSION))
+LIBCBOR_LICENSE = MIT
+LIBCBOR_LICENSE_FILES = LICENSE.md
+LIBCBOR_INSTALL_STAGING = YES
+LIBCBOR_CONF_OPTS = -DWITH_EXAMPLES=OFF -DSANITIZE=OFF
+
+$(eval $(cmake-package))
