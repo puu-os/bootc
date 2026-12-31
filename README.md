@@ -39,6 +39,17 @@ Write the GNOME ISO to a whole USB device, not a partition. This erases the
 USB drive. Boot the live session and run `sudo puu-install`. The
 [installer][puu-install] erases the selected installation disk.
 
+## TPM and FIDO2
+
+Use `tpm2sh` for TPM commands. To try experimental FIDO2 discovery, run
+`sudo systemctl start tpm2cd-fido2.service`. From the active local session,
+run `fido2-token -L`, then `fido2-token -I /dev/hidrawN` with the device path
+listed for `tpm2cd FIDO2`.
+
+The service is disabled by default. It cannot register credentials or sign.
+Only the service needs access to `/dev/uhid`. Do not add login users to
+`tpm2cd-uhid`: members can create arbitrary virtual input devices.
+
 ## License
 
 [GPL-2.0-or-later](LICENSE). The [splash screen] is [CC BY-SA 4.0][cc].

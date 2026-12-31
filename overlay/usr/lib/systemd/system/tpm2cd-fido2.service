@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) Opinsys Oy 2026
+
+[Unit]
+Description=Experimental FIDO2 discovery
+BindsTo=dev-uhid.device
+After=dev-uhid.device
+
+[Service]
+Type=exec
+DynamicUser=yes
+User=tpm2cd
+SupplementaryGroups=tpm2cd-uhid
+DevicePolicy=closed
+DeviceAllow=/dev/uhid rw
+ExecStart=/usr/bin/tpm2cd --fido2
+
+[Install]
+WantedBy=multi-user.target
