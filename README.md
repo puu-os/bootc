@@ -36,8 +36,8 @@ Buildroot packages in [br2-external/]. The build copies only Git-tracked
 ## Install
 
 Write the GNOME ISO to a whole USB device, not a partition. This erases the
-USB drive. Boot the live session and run [puu-install], which you must obtain
-separately. The installer erases the selected installation disk.
+USB drive. Boot the live session and run `sudo puu-install`. The
+[installer][puu-install] erases the selected installation disk.
 
 ## License
 

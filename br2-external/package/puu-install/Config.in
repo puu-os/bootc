@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) Opinsys Oy 2026
+
+config BR2_PACKAGE_PUU_INSTALL
+	bool "puu-install"
+	depends on BR2_x86_64 || BR2_aarch64
+	depends on BR2_PACKAGE_HOST_RUSTC_TARGET_ARCH_SUPPORTS
+	depends on BR2_USE_MMU # e2fsprogs, util-linux
+	depends on BR2_USE_WCHAR # dosfstools
+	depends on BR2_PACKAGE_BOOTC
+	depends on BR2_PACKAGE_SYSTEMD_BOOT
+	depends on BR2_PACKAGE_SKOPEO
+	depends on BR2_PACKAGE_XFSPROGS
+	select BR2_PACKAGE_HOST_RUSTC
+	select BR2_PACKAGE_OPENSSL
+	select BR2_PACKAGE_OPENSSL_FORCE_LIBOPENSSL
+	select BR2_PACKAGE_DOSFSTOOLS
+	select BR2_PACKAGE_DOSFSTOOLS_MKFS_FAT
+	select BR2_PACKAGE_E2FSPROGS
+	select BR2_PACKAGE_UTIL_LINUX
+	select BR2_PACKAGE_UTIL_LINUX_BINARIES
+	help
+	  Terminal installer for bootc images on UEFI systems. It erases
+	  the selected drive, installs the image and stages the first
+	  user for systemd-homed.
+
+	  https://github.com/puu-os/install
