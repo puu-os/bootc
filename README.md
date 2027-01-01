@@ -5,9 +5,9 @@
 
 [Build](#build) | [Install](#install) | [TPM and FIDO2](#tpm-and-fido2)
 
-Puu OS builds [bootc] images for x86-64 and ARM64 with K3s, Open WebUI,
-and LiteLLM. Core is headless; GNOME includes a desktop. No inference model
-is enabled by default.
+Puu OS uses Buildroot to create [bootc] images for x86-64 and ARM64. Core is
+headless; GNOME includes a desktop. Both include K3s, Open WebUI and LiteLLM.
+No inference model is enabled by default.
 
 ## Build
 
