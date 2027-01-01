@@ -11,6 +11,7 @@ set -euo pipefail
   sh_files=()
   py_files=()
   br2_files=()
+  shebang_prefix='^#!([^[:space:]]*/)?(env([[:space:]]+-S)?[[:space:]]+)?'
   while IFS= read -r -d '' file; do
     [[ -f "$file" && ! -L "$file" ]] || continue
     if [[ "$file" == "${BR2_EXTERNAL_PUU_PATH}"/* ]]; then
@@ -18,9 +19,9 @@ set -euo pipefail
     fi
     shebang=
     IFS= read -r shebang < "$file" || true
-    if [[ "$shebang" =~ ^#!([^[:space:]]*/)?(env([[:space:]]+-S)?[[:space:]]+)?(a|ba|da|k)?sh([[:space:]]|$) ]]; then
+    if [[ "$shebang" =~ ${shebang_prefix}(a|ba|da|k)?sh([[:space:]]|$) ]]; then
       sh_files+=("$file")
-    elif [[ "$file" == *.py || "$shebang" =~ ^#!([^[:space:]]*/)?(env([[:space:]]+-S)?[[:space:]]+)?python3?([[:space:]]|$) ]]; then
+    elif [[ "$file" == *.py || "$shebang" =~ ${shebang_prefix}python3?([[:space:]]|$) ]]; then
       py_files+=("$file")
     fi
   done
