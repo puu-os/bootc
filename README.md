@@ -1,7 +1,9 @@
 <!-- SPDX-License-Identifier: GPL-2.0-or-later -->
 <!-- Copyright (C) Opinsys Oy 2026 -->
 
-# Puu OS
+<img src="artwork/puu-os.svg" width="300" alt="Puu OS">
+
+[Build](#build) | [Install](#install) | [TPM and FIDO2](#tpm-and-fido2)
 
 Puu OS builds [bootc] images for x86-64 and ARM64 with K3s, Open WebUI,
 and LiteLLM. Core is headless; GNOME includes a desktop. No inference model
@@ -67,8 +69,9 @@ Only the service needs access to `/dev/uhid`. Do not add login users to
 
 ## License
 
-[GPL-2.0-or-later](LICENSE). The [splash screen] is [CC BY-SA 4.0][cc].
-The logo uses IBM Plex Mono ([OFL 1.1][ofl]).
+[GPL-2.0-or-later](LICENSE). The [wordmark](ARTWORK.md) and [splash screen]
+are © 2027 Jarkko Sakkinen ([CC BY-SA 4.0][cc]). IBM Plex Mono is
+© 2017 IBM Corp. ([SIL OFL 1.1][ofl]).
 
 [bootc]: https://bootc.dev/
 [builder Dockerfile]: Dockerfile
@@ -80,4 +83,4 @@ The logo uses IBM Plex Mono ([OFL 1.1][ofl]).
 [puu-install]: https://github.com/puu-os/install
 [splash screen]: https://github.com/puu-os/br2-external/blob/main/board/puu/splash.png
 [cc]: https://creativecommons.org/licenses/by-sa/4.0/
-[ofl]: https://openfontlicense.org/open-font-license-official-text/
+[ofl]: artwork/OFL.txt
