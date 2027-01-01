@@ -43,7 +43,7 @@ sys.exit(status)
 ' "${py_files[@]}"
   fi
 
-  if ((${#br2_files[@]} > 0)) && grep -InE '(\$\{BASH_SOURCE%\*/\}/\.\.|\$\(BR2_EXTERNAL_PUU_PATH\)/(\.\.|scripts)|\b(\.\./)+scripts\b)' "${br2_files[@]}" >&2; then
+  if ((${#br2_files[@]} > 0)) && grep -InE '(\$\{BASH_SOURCE%\*/\}/\.\.|\$\(BR2_EXTERNAL_PUU_PATH\)/(\.\.|scripts)|(^|[^[:alnum:]_.-])(\.\./)+scripts([^[:alnum:]_.-]|$))' "${br2_files[@]}" >&2; then
     echo "error: br2-external must not reference files outside br2-external/" >&2
     exit 1
   fi
