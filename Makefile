@@ -40,15 +40,13 @@ endif
 override board_config := $(file < configs/$(BOARD)_defconfig)
 ifneq ($(filter BR2_x86_64=y,$(board_config)),)
 override SDK_ARCH := x86_64
+override PUU_ARCH := x64
 else ifneq ($(filter BR2_aarch64=y BR2_TOOLCHAIN_EXTERNAL_CUSTOM_PREFIX="aarch64-%,$(board_config)),)
 override SDK_ARCH := aarch64
+override PUU_ARCH := arm64
 else
-override SDK_ARCH :=
-endif
-ifeq ($(SDK_ARCH),)
 $(error configs/$(BOARD)_defconfig must select BR2_x86_64 or BR2_aarch64)
 endif
-override PUU_ARCH := $(if $(filter x86_64,$(SDK_ARCH)),x64,arm64)
 override PUU_VARIANT := $(patsubst BR2_PUU_VARIANT="%",%,$(filter BR2_PUU_VARIANT="%",$(board_config)))
 override board_imgref := $(patsubst BR2_PUU_TARGET_IMGREF="%",%,$(filter BR2_PUU_TARGET_IMGREF="%",$(board_config)))
 ifeq ($(PUU_VARIANT),)
