@@ -20,7 +20,8 @@ override native_build_targets := configure
 endif
 
 include br2-sdk/Makefile
-override external_commit := 323bd70f2ef687693d7fd510f587ac655d072899
+PUU_EXTERNAL_PATH      ?= ../
+PUU_EXTERNAL_COMMIT_ID ?= 323bd70f2ef687693d7fd510f587ac655d072899
 OVERLAY               ?= overlay
 PUU_OVERLAY_DIR       := $(abspath $(OVERLAY))
 ifeq ($(and $(PUU_OVERLAY_DIR),$(wildcard $(PUU_OVERLAY_DIR)/.)),)
@@ -113,7 +114,8 @@ help: ## Show this help
 	@printf '\n'
 	@printf '  %-25s %s\n' \
 		'BOARD' '$(BOARDS)' \
-		'PUU_EXTERNAL_OVERRIDE' 'Use a local tree instead of the pinned br2-external commit' \
+		'PUU_EXTERNAL_PATH' 'Parent directory of br2-external (default: ../)' \
+		'PUU_EXTERNAL_COMMIT_ID' 'Full local commit ID; set empty to use the working tree' \
 		'PUU_CONTAINER' 'empty: native (default), docker: Docker, container: Apple container'
 ifneq ($(PUU_VARIANT),core)
 	@printf '  %-25s %s\n' 'PUU_FLATPAK_PRESEED' '1: seed the live image (default), 0: skip'
@@ -126,25 +128,36 @@ endif
 list: ## List available defconfigs
 	@printf '%s\n' $(BOARDS)
 
-ifeq ($(origin PUU_EXTERNAL_OVERRIDE),undefined)
+ifneq ($(filter $(external_targets),$(MAKECMDGOALS)),)
+override external_source := $(shell CDPATH= cd -- '$(subst ','"'"',$(PUU_EXTERNAL_PATH))/br2-external' && pwd -P)
+ifeq ($(and $(PUU_EXTERNAL_PATH),$(external_source)),)
+$(error PUU_EXTERNAL_PATH=$(PUU_EXTERNAL_PATH) must contain br2-external)
+endif
+override external_source_arg := '$(subst ','"'"',$(external_source))'
+ifneq ($(PUU_EXTERNAL_COMMIT_ID),)
+override external_commit := $(shell GIT_ALLOW_PROTOCOL=file GIT_NO_LAZY_FETCH=1 \
+	git --git-dir=$(external_source_arg)/.git rev-parse --verify --quiet \
+	--end-of-options '$(subst ','"'"',$(PUU_EXTERNAL_COMMIT_ID))^{commit}')
+ifneq ($(external_commit),$(PUU_EXTERNAL_COMMIT_ID))
+$(error PUU_EXTERNAL_COMMIT_ID must be a full commit ID available in $(external_source))
+endif
 override BR2_EXTERNAL_PUU_PATH := $(abspath $(OUTPUT_DIR))/br2-external/$(external_commit)
 $(external_targets): | $(BR2_EXTERNAL_PUU_PATH)
 .PHONY: $(BR2_EXTERNAL_PUU_PATH)
 $(BR2_EXTERNAL_PUU_PATH):
-	@env -u PUU_COSIGN_KEY_CMD -u PUU_COSIGN_PASSWORD_CMD ./scripts/checkout-external.sh "$@" "$(external_commit)"
+	@env -u PUU_COSIGN_KEY_CMD -u PUU_COSIGN_PASSWORD_CMD \
+		./scripts/checkout-external.sh "$@" "$(external_commit)" $(external_source_arg)
 else
-override BR2_EXTERNAL_PUU_PATH := $(realpath $(PUU_EXTERNAL_OVERRIDE))
-ifneq ($(filter $(external_targets),$(MAKECMDGOALS)),)
-ifneq ($(and $(BR2_EXTERNAL_PUU_PATH),$(shell \
-	cd '$(subst ','"'"',$(BR2_EXTERNAL_PUU_PATH))' && \
+override BR2_EXTERNAL_PUU_PATH := $(external_source)
+ifneq ($(shell cd $(external_source_arg) && \
 	test -f external.desc && test -f Config.in && test -f external.mk && \
-	sed -nE 's/^name: +//p' external.desc)),PUU)
-$(error PUU_EXTERNAL_OVERRIDE=$(PUU_EXTERNAL_OVERRIDE) must point to a tree with Config.in, external.mk and 'name: PUU' in external.desc)
+	sed -nE 's/^name: +//p' external.desc),PUU)
+$(error $(external_source) must contain Config.in, external.mk and 'name: PUU' in external.desc)
 endif
 endif
 endif
 export BR2_EXTERNAL_PUU_PATH
-unexport PUU_EXTERNAL_OVERRIDE
+unexport PUU_EXTERNAL_PATH PUU_EXTERNAL_COMMIT_ID
 configure: ## Force <BOARD> configuration
 build: ## Incrementally build <BOARD> (FORCE=1 to run again)
 $(native_build_targets): $(BUILDROOT_TARBALL) $(SDK_ROOT)configs/$(SDK_ARCH)_defconfig

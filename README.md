@@ -15,6 +15,9 @@ Use GNU Make. For native builds, use Linux; see the [builder Dockerfile] for
 host packages. On macOS, use `gmake` and add `PUU_CONTAINER=docker` for Docker
 or `PUU_CONTAINER=container` for Apple container.
 
+For the default build, clone [br2-external] into `../br2-external`. Make sure
+the clone contains the commit pinned in the [Makefile].
+
 Run `make help` for targets and options, `make list` for boards and
 `make help BOARD=<BOARD>` for the update image reference.
 
@@ -29,11 +32,13 @@ By default, `build/<BOARD>/images/` contains `image.tar` (an OCI archive),
 
 ### Build inputs
 
-On first use, Make fetches the [br2-external] commit pinned in the [Makefile]
-into `build/br2-external/<commit>/`. It reuses the checkout offline and rejects
-local changes. To use uncommitted edits without fetching, set
-`PUU_EXTERNAL_OVERRIDE` to an absolute path or one relative to bootc, such as
-`../br2-external`.
+If you keep `br2-external` elsewhere, set `PUU_EXTERNAL_PATH` to its parent
+directory. Use an absolute path or one relative to `bootc`.
+
+To test a local commit, set `PUU_EXTERNAL_COMMIT_ID` to its full ID. Make
+checks out the selected commit in `build/br2-external/<commit>/` and rejects
+edits to that copy. Set `PUU_EXTERNAL_COMMIT_ID=` to use the working tree,
+including uncommitted changes. Neither option requires a Git remote.
 
 Container builds mount the source read-only. `configure`, `build` and
 `flatpak-update` sync it to `build/<BOARD>/br2-external/`, excluding Git
