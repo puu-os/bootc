@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) Opinsys Oy 2026
 
-# shellcheck source=br2-external/board/puu/image-lib.sh
-. "${BASH_SOURCE%/*}/../br2-external/board/puu/image-lib.sh"
+# shellcheck source=board/puu/image-lib.sh
+. "${BR2_EXTERNAL_PUU_PATH:?}/board/puu/image-lib.sh"
 
 flatpak_snapshot_error() {
   echo "${*}; run make flatpak-update BOARD=${BOARD:-puu_${PUU_ARCH:-<board>}}" >&2
@@ -29,14 +29,10 @@ flatpak_snapshot_input_key() (
 flatpak_snapshot_init() {
   : "${PUU_ARCH:?PUU_ARCH must be set (x64 or arm64)}"
   init_puu_arch "${PUU_ARCH}"
-  local repo_root external_dir manifest_refs
-  repo_root=$(cd "${BASH_SOURCE%/*}/.." && pwd)
-  external_dir="${BR2_EXTERNAL_PUU_PATH:-${repo_root}/br2-external}"
-  external_dir=$(cd "${external_dir}" && pwd)
-  snapshot_project="${repo_root}"
-  snapshot_external="${external_dir}"
-  snapshot_state_tool="${repo_root}/scripts/state.py"
-  snapshot_source="${PUU_FLATPAK_SOURCE_DIR:-${PUU_OVERLAY_DIR:-${repo_root}/overlay}}"
+  local manifest_refs
+  snapshot_project=$(cd "${BASH_SOURCE%/*}/.." && pwd)
+  snapshot_state_tool="${snapshot_project}/scripts/state.py"
+  snapshot_source="${PUU_FLATPAK_SOURCE_DIR:-${PUU_OVERLAY_DIR:-${snapshot_project}/overlay}}"
   [ -d "${snapshot_source}" ] || flatpak_snapshot_error "missing Flatpak source: ${snapshot_source}"
   snapshot_source=$(cd "${snapshot_source}" && pwd)
   manifest="${snapshot_source}/usr/share/puu/flatpaks.list"
@@ -112,7 +108,7 @@ flatpak_snapshot_ensure() {
     if [ -n "${FAKEROOTKEY:-}" ]; then
       flatpak_snapshot_error "missing Flatpak snapshot for ${PUU_TARGET_ARCH}"
     fi
-    PUU_ARCH="${PUU_ARCH}" BR2_EXTERNAL_PUU_PATH="${snapshot_external}" \
+    PUU_ARCH="${PUU_ARCH}" \
       PUU_FLATPAK_SOURCE_DIR="${snapshot_source}" \
       PUU_FLATPAK_CACHE_DIR="${cache_root}" \
       "${snapshot_project}/scripts/flatpak-update.sh" >&2

@@ -4,13 +4,16 @@
 
 set -euo pipefail
 
-git ls-files --cached --others --exclude-standard -z | (
+{
+  git ls-files --cached --others --exclude-standard -z
+  find "${BR2_EXTERNAL_PUU_PATH}" \( -name .git -o -name __pycache__ -o -name dist \) -prune -o -type f -print0
+} | (
   sh_files=()
   py_files=()
   br2_files=()
   while IFS= read -r -d '' file; do
     [[ -f "$file" && ! -L "$file" ]] || continue
-    if [[ "$file" == br2-external/* ]]; then
+    if [[ "$file" == "${BR2_EXTERNAL_PUU_PATH}"/* ]]; then
       br2_files+=("$file")
     fi
     shebang=
@@ -23,7 +26,7 @@ git ls-files --cached --others --exclude-standard -z | (
   done
 
   if ((${#sh_files[@]} > 0)); then
-    shellcheck -x "${sh_files[@]}"
+    shellcheck -x -P "${BR2_EXTERNAL_PUU_PATH}" "${sh_files[@]}"
   fi
 
   if ((${#py_files[@]} > 0)); then

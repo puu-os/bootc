@@ -28,6 +28,8 @@ artifacts_dir=$(realpath -- "${OUTPUT_DIR}")
 run_args=(
   --env "BOARD=${BOARD}"
   --env "OVERLAY=${relative_overlay:-.}"
+  --env PUU_EXTERNAL_OVERRIDE=/br2-external
+  --mount "type=bind,source=${BR2_EXTERNAL_PUU_PATH:?},target=/br2-external,readonly"
   --env SDK_CACHE_DIR=/br2-sdk-cache
   --mount "type=bind,source=${sdk_cache},target=/br2-sdk-cache"
   --mount "type=bind,source=${artifacts_dir},target=/artifacts"

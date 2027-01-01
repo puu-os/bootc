@@ -15,8 +15,8 @@ public_keys=${2?missing public key directory}
 export SOURCE_DATE_EPOCH TZ=UTC
 export PATH="${HOST_DIR}/bin:${HOST_DIR}/sbin:${PATH}"
 
-image_lib="${BASH_SOURCE%/*}/../br2-external/board/puu/image-lib.sh"
-# shellcheck source=br2-external/board/puu/image-lib.sh
+image_lib="${BR2_EXTERNAL_PUU_PATH}/board/puu/image-lib.sh"
+# shellcheck source=board/puu/image-lib.sh
 . "${image_lib}"
 init_puu_arch "${PUU_ARCH}"
 

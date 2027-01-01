@@ -20,6 +20,7 @@ override native_build_targets := configure
 endif
 
 include br2-sdk/Makefile
+override external_commit := 323bd70f2ef687693d7fd510f587ac655d072899
 OVERLAY               ?= overlay
 PUU_OVERLAY_DIR       := $(abspath $(OVERLAY))
 ifeq ($(and $(PUU_OVERLAY_DIR),$(wildcard $(PUU_OVERLAY_DIR)/.)),)
@@ -63,6 +64,7 @@ override PUU_VARIANT :=
 endif
 
 override board_targets := configure build flatpak-update burn
+override external_targets := configure build flatpak-update lint
 ifneq ($(filter $(board_targets),$(MAKECMDGOALS)),)
 ifndef BOARD
 $(error BOARD is required, e.g.: make build BOARD=puu-gnome-x64)
@@ -111,6 +113,7 @@ help: ## Show this help
 	@printf '\n'
 	@printf '  %-25s %s\n' \
 		'BOARD' '$(BOARDS)' \
+		'PUU_EXTERNAL_OVERRIDE' 'Use a local tree instead of the pinned br2-external commit' \
 		'PUU_CONTAINER' 'empty: native (default), docker: Docker, container: Apple container'
 ifneq ($(PUU_VARIANT),core)
 	@printf '  %-25s %s\n' 'PUU_FLATPAK_PRESEED' '1: seed the live image (default), 0: skip'
@@ -123,6 +126,25 @@ endif
 list: ## List available defconfigs
 	@printf '%s\n' $(BOARDS)
 
+ifeq ($(origin PUU_EXTERNAL_OVERRIDE),undefined)
+override BR2_EXTERNAL_PUU_PATH := $(abspath $(OUTPUT_DIR))/br2-external/$(external_commit)
+$(external_targets): | $(BR2_EXTERNAL_PUU_PATH)
+.PHONY: $(BR2_EXTERNAL_PUU_PATH)
+$(BR2_EXTERNAL_PUU_PATH):
+	@env -u PUU_COSIGN_KEY_CMD -u PUU_COSIGN_PASSWORD_CMD ./scripts/checkout-external.sh "$@" "$(external_commit)"
+else
+override BR2_EXTERNAL_PUU_PATH := $(realpath $(PUU_EXTERNAL_OVERRIDE))
+ifneq ($(filter $(external_targets),$(MAKECMDGOALS)),)
+ifneq ($(and $(BR2_EXTERNAL_PUU_PATH),$(shell \
+	cd '$(subst ','"'"',$(BR2_EXTERNAL_PUU_PATH))' && \
+	test -f external.desc && test -f Config.in && test -f external.mk && \
+	sed -nE 's/^name: +//p' external.desc)),PUU)
+$(error PUU_EXTERNAL_OVERRIDE=$(PUU_EXTERNAL_OVERRIDE) must point to a tree with Config.in, external.mk and 'name: PUU' in external.desc)
+endif
+endif
+endif
+export BR2_EXTERNAL_PUU_PATH
+unexport PUU_EXTERNAL_OVERRIDE
 configure: ## Force <BOARD> configuration
 build: ## Incrementally build <BOARD> (FORCE=1 to run again)
 $(native_build_targets): $(BUILDROOT_TARBALL) $(SDK_ROOT)configs/$(SDK_ARCH)_defconfig
@@ -137,7 +159,7 @@ build:
 endif
 
 flatpak-update: ## Update the pinned Flatpak snapshot for <BOARD>
-	PUU_ARCH="$(PUU_ARCH)" BR2_EXTERNAL_PUU_PATH="$(CURDIR)/br2-external" ./scripts/flatpak-update.sh
+	PUU_ARCH="$(PUU_ARCH)" ./scripts/buildroot-board.sh "$@"
 
 burn: ## Write <BOARD>.iso to DEVICE
 	./scripts/burn.sh "$(BOARD_DIR)/images/$(BOARD).iso" "$(DEVICE)"

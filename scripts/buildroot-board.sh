@@ -4,44 +4,63 @@
 
 set -euo pipefail
 
-if (($# != 1)) || [[ "$1" != configure && "$1" != build ]]; then
-  echo "usage: $0 <configure|build>" >&2
+if (($# != 1)) || [[ "$1" != configure && "$1" != build && "$1" != flatpak-update ]]; then
+  echo "usage: $0 <configure|build|flatpak-update>" >&2
   exit 1
 fi
 command=$1
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 : "${BOARD:?BOARD is required}"
 : "${BOARD_DIR:?BOARD_DIR is required}"
-: "${BUILDROOT_SRC_DIR:?BUILDROOT_SRC_DIR is required}"
-: "${SDK_INSTALL_DIR:?SDK_INSTALL_DIR is required}"
 : "${PUU_ARCH:?PUU_ARCH is required}"
-SDK_INSTALL_STAMP="${SDK_INSTALL_DIR}/.archive-sha256"
-SDK_ARCHIVE_SHA256=$(<"${SDK_INSTALL_STAMP}")
-if [[ ! ${SDK_ARCHIVE_SHA256} =~ ^[0-9a-f]{64}$ ]]; then
-  echo "Invalid SDK digest in ${SDK_INSTALL_STAMP}" >&2
-  exit 1
-fi
-: "${SOURCE_DATE_EPOCH:?SOURCE_DATE_EPOCH is required}"
-[[ "${FORCE:-0}" == 0 || "${FORCE:-0}" == 1 ]] || { echo 'FORCE must be 0 or 1' >&2; exit 1; }
 export -n PUU_COSIGN_KEY_CMD PUU_COSIGN_PASSWORD_CMD
 
 mkdir -p "$(dirname "${BUILDROOT_PATCH_LOCK}")"
-exec 9>"${BUILDROOT_PATCH_LOCK%.patch}.build"
-flock 9
-./scripts/buildroot-setup.sh "${BUILDROOT_PATCH_LOCK}" "${BUILDROOT_TARBALL}" \
-  "${BUILDROOT_HASH}" "${BOARD_DIR}" "${BUILDROOT_SRC_DIR}" \
-  "${BUILDROOT_PATCH_STAMP}" "${BUILDROOT_PATCH}"
+exec 8>"${BUILDROOT_PATCH_LOCK%.patch}.build"
+flock 8
+external_source=$(realpath -e -- "${BR2_EXTERNAL_PUU_PATH:?}")
+board=$(realpath -m -- "${BOARD_DIR}")
+if [[ "${external_source}/" == "${board}/"* || "${board}/" == "${external_source}/"* ]]; then
+  echo "External source and board directory must not overlap: ${external_source} and ${board}" >&2
+  exit 1
+fi
+export BR2_EXTERNAL_PUU_PATH="${BOARD_DIR}/br2-external"
+if [[ -L "${BR2_EXTERNAL_PUU_PATH}" || -e "${BR2_EXTERNAL_PUU_PATH}/.git" ]]; then
+  echo "Refusing to overwrite an external checkout or symlink: ${BR2_EXTERNAL_PUU_PATH}" >&2
+  exit 1
+fi
+
+if [[ "${command}" != flatpak-update ]]; then
+  : "${BUILDROOT_SRC_DIR:?BUILDROOT_SRC_DIR is required}"
+  : "${SDK_INSTALL_DIR:?SDK_INSTALL_DIR is required}"
+  SDK_INSTALL_STAMP="${SDK_INSTALL_DIR}/.archive-sha256"
+  SDK_ARCHIVE_SHA256=$(<"${SDK_INSTALL_STAMP}")
+  if [[ ! ${SDK_ARCHIVE_SHA256} =~ ^[0-9a-f]{64}$ ]]; then
+    echo "Invalid SDK digest in ${SDK_INSTALL_STAMP}" >&2
+    exit 1
+  fi
+  : "${SOURCE_DATE_EPOCH:?SOURCE_DATE_EPOCH is required}"
+  [[ "${FORCE:-0}" == 0 || "${FORCE:-0}" == 1 ]] || { echo 'FORCE must be 0 or 1' >&2; exit 1; }
+  ./scripts/buildroot-setup.sh "${BUILDROOT_PATCH_LOCK}" "${BUILDROOT_TARBALL}" \
+    "${BUILDROOT_HASH}" "${BOARD_DIR}" "${BUILDROOT_SRC_DIR}" \
+    "${BUILDROOT_PATCH_STAMP}" "${BUILDROOT_PATCH}"
+fi
+
+mkdir -p -- "${BOARD_DIR}"
+rsync -a --checksum --delete --exclude=.git "${external_source}/" "${BR2_EXTERNAL_PUU_PATH}/"
+if [[ "${command}" == flatpak-update ]]; then
+  exec ./scripts/flatpak-update.sh
+fi
 
 # Setup can recreate BOARD_DIR; put scratch space in the tree it leaves.
 mkdir -p "${BOARD_DIR}/tmp"
 export TMPDIR="${BOARD_DIR}/tmp"
-external_dir="${PWD}/br2-external"
 state=(python3 "${PWD}/scripts/state.py")
 state_dir="${BOARD_DIR}/stamp/orchestration"
 mkdir -p "${state_dir}"
 make_args=(
   -j"${BUILDROOT_JOBS}" -l"${BUILDROOT_JOBS}" -C "${BUILDROOT_SRC_DIR}"
-  O="${BOARD_DIR}" BR2_EXTERNAL="${external_dir}" BR2_CCACHE_DIR="${CCACHE_DIR}"
+  O="${BOARD_DIR}" BR2_EXTERNAL="${BR2_EXTERNAL_PUU_PATH}" BR2_CCACHE_DIR="${CCACHE_DIR}"
   BR2_DL_DIR="${BUILDROOT_DL_DIR}" SDK_INSTALL_DIR="${SDK_INSTALL_DIR}"
   SDK_ARCHIVE_SHA256="${SDK_ARCHIVE_SHA256}"
   PUU_VERSION="${PUU_VERSION}" PUU_VARIANT="${PUU_VARIANT}"
@@ -52,12 +71,13 @@ make_args=(
 
 defconfig="${PWD}/configs/${BOARD}_defconfig"
 configure_args=(key --path "${defconfig}"
-  --path br2-external/Config.in --path br2-external/external.desc --path "${BUILDROOT_PATCH_STAMP}"
+  --path "${BR2_EXTERNAL_PUU_PATH}/Config.in" --path "${BR2_EXTERNAL_PUU_PATH}/external.desc"
+  --path "${BUILDROOT_PATCH_STAMP}"
   --path "${SDK_INSTALL_STAMP}" --path scripts/buildroot-board.sh
   --value "source=${BUILDROOT_SRC_DIR}" --value "sdk=${SDK_INSTALL_DIR}"
   --value "board=${BOARD_DIR}" --value "epoch=${SOURCE_DATE_EPOCH}")
 shopt -s globstar nullglob
-for path in br2-external/package/**/Config.in; do
+for path in "${BR2_EXTERNAL_PUU_PATH}"/package/**/Config.in; do
   [[ -f "${path}" || -L "${path}" ]] && configure_args+=(--path "${path}")
 done
 shopt -u globstar nullglob
@@ -82,7 +102,7 @@ if [[ "${command}" == configure ]] || ! state_matches "${state_dir}/configure.js
 fi
 [[ "${command}" == build ]] || exit 0
 export TARGET_DIR="${BOARD_DIR}/target" BINARIES_DIR="${BOARD_DIR}/images"
-export HOST_DIR="${BOARD_DIR}/host" BR2_EXTERNAL_PUU_PATH="${external_dir}"
+export HOST_DIR="${BOARD_DIR}/host"
 flatpak_key=disabled
 if [[ "${PUU_VARIANT}" != core ]]; then
   case "${PUU_FLATPAK_PRESEED:-1}" in
@@ -172,8 +192,8 @@ prepare_overlay() {
 }
 
 kernel_config="linux/${PUU_ARCH}_efi_defconfig"
-input_args=(key --exclude __pycache__ --exclude '*.pyc' --exclude dist
-  --path Makefile --path br2-external --path scripts --path buildroot.patch
+input_args=(key --exclude .git --exclude __pycache__ --exclude '*.pyc' --exclude dist
+  --path Makefile --path "${BR2_EXTERNAL_PUU_PATH}" --path scripts --path buildroot.patch
   --path "${defconfig}" --path "${kernel_config}" --path "${SDK_INSTALL_STAMP}"
   --value "source=${BUILDROOT_SRC_DIR}" --value "sdk=${SDK_INSTALL_DIR}"
   --value "board=${BOARD_DIR}" --value "epoch=${SOURCE_DATE_EPOCH}"

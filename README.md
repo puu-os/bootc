@@ -10,28 +10,43 @@ is enabled by default.
 ## Build
 
 Use GNU Make. For native builds, use Linux; see the [builder Dockerfile] for
-host packages. On macOS, use `gmake` and add `PUU_CONTAINER=docker` or
-`PUU_CONTAINER=container` for your installed container engine.
+host packages. On macOS, use `gmake` and add `PUU_CONTAINER=docker` for Docker
+or `PUU_CONTAINER=container` for Apple container.
 
-Run `make help` for targets and options and `make list` for boards. For an
-unsigned x86-64 Core build:
+Run `make help` for targets and options, `make list` for boards and
+`make help BOARD=<BOARD>` for the update image reference.
+
+To build an unsigned x86-64 Core image:
 
 ```sh
 make build BOARD=puu-core-x64 PUU_COSIGN_KEY_CMD=
 ```
 
-By default, builds write `image.tar` (an OCI archive) and `image.manifest`
-to `build/<BOARD>/images/`. GNOME builds also write `<BOARD>.iso`. Builds
-do not publish images. To see the update image reference for a board, run
-`make help BOARD=<BOARD>`.
+By default, `build/<BOARD>/images/` contains `image.tar` (an OCI archive),
+`image.manifest` and, for GNOME, `<BOARD>.iso`. Builds do not publish images.
+
+### Build inputs
+
+On first use, Make fetches the [br2-external] commit pinned in the [Makefile]
+into `build/br2-external/<commit>/`. It reuses the checkout offline and rejects
+local changes. To use uncommitted edits without fetching, set
+`PUU_EXTERNAL_OVERRIDE` to an absolute path or one relative to bootc, such as
+`../br2-external`.
+
+Container builds mount the source read-only. `configure`, `build` and
+`flatpak-update` sync it to `build/<BOARD>/br2-external/`, excluding Git
+metadata and removing stale files. Edit the source, not the board copy.
+`lint` checks the source directly.
+
+Board defconfigs are in [configs/], kernel configs in [linux/], and
+Buildroot packages in [br2-external]. The build copies only Git-tracked
+[overlay/] files. For container builds, keep the overlay inside the workspace.
+
+### Signing
 
 Signing commands run on the host. The key command prints encrypted Cosign
 or Sigstore PEM keys in signing order. The password command prints their
 shared passphrase. Keep secrets out of the command text.
-
-Board defconfigs are in [configs/], kernel configs in [linux/], and
-Buildroot packages in [br2-external/]. The build copies only Git-tracked
-[overlay/] files. For container builds, keep the overlay inside the workspace.
 
 ## Install
 
@@ -57,11 +72,12 @@ The logo uses IBM Plex Mono ([OFL 1.1][ofl]).
 
 [bootc]: https://bootc.dev/
 [builder Dockerfile]: Dockerfile
+[Makefile]: Makefile
 [configs/]: configs/
 [linux/]: linux/
-[br2-external/]: br2-external/
+[br2-external]: https://github.com/puu-os/br2-external
 [overlay/]: overlay/
 [puu-install]: https://github.com/puu-os/install
-[splash screen]: br2-external/board/puu/splash.png
+[splash screen]: https://github.com/puu-os/br2-external/blob/main/board/puu/splash.png
 [cc]: https://creativecommons.org/licenses/by-sa/4.0/
 [ofl]: https://openfontlicense.org/open-font-license-official-text/

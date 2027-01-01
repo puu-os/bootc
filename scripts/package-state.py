@@ -577,7 +577,9 @@ class PackageCollector:
             path = base / path
         path = Path(os.path.normpath(path))
         resolved = path.resolve()
-        if resolved.is_relative_to(board) and not resolved.is_relative_to(source):
+        if resolved.is_relative_to(board) and not (
+            resolved.is_relative_to(source) or resolved.is_relative_to(external)
+        ):
             raise ValueError(f"configured data input points into build output: {path}")
         if not allow_external and not any(
             resolved.is_relative_to(tree) for tree in (external, source, *trees)
@@ -742,7 +744,7 @@ class PackageCollector:
         cls, root: Path, board: Path, source: Path, make_args: Sequence[str], directory: Path
     ) -> Snapshot:
         root = root.resolve(strict=True)
-        external = (root / "br2-external").resolve(strict=True)
+        external = (board / "br2-external").resolve(strict=True)
         linux = (root / "linux").resolve(strict=True)
         board = board.resolve(strict=True)
         source = source.resolve(strict=True)
