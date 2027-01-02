@@ -18,7 +18,7 @@ set -euo pipefail
       br2_files+=("$file")
     fi
     shebang=
-    IFS= read -r shebang < "$file" || true
+    { IFS= read -r shebang || true; } < "$file"
     if [[ "$shebang" =~ ${shebang_prefix}(a|ba|da|k)?sh([[:space:]]|$) ]]; then
       sh_files+=("$file")
     elif [[ "$file" == *.py || "$shebang" =~ ${shebang_prefix}python3?([[:space:]]|$) ]]; then
