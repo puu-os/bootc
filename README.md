@@ -75,7 +75,7 @@ Only the service needs access to `/dev/uhid`. Do not add login users to
 ## License
 
 [GPL-2.0-or-later](LICENSE). The [wordmark](ARTWORK.md) and [splash screen]
-are © 2027 Jarkko Sakkinen ([CC BY-SA 4.0][cc]). IBM Plex Mono is
+are © 2027 Opinsys Oy ([CC BY-SA 4.0][cc]). IBM Plex Mono is
 © 2017 IBM Corp. ([SIL OFL 1.1][ofl]).
 
 [bootc]: https://bootc.dev/
