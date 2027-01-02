@@ -49,7 +49,8 @@ limits=(
   --memory "${CONTAINER_MEMORY:-16G}"
 )
 
-build_args=(--tag puu-builder:latest)
+builder_image=docker.io/library/puu-builder:latest
+build_args=(--tag "${builder_image}")
 if [[ "${backend}" == container ]]; then
   "${backend}" system status >/dev/null 2>&1 || "${backend}" system start
   build_args+=("${limits[@]}")
@@ -73,4 +74,4 @@ fi
   "${run_args[@]}" \
   --volume puu-build:/build \
   --volume puu-cache:/cache \
-  puu-builder:latest /usr/local/bin/container-entrypoint
+  "${builder_image}" /usr/local/bin/container-entrypoint
