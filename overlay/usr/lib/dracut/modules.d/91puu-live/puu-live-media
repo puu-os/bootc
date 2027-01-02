@@ -86,7 +86,11 @@ done <<< "${media}"
 live_mount=$(findmnt --noheadings --raw --output SOURCE,FSTYPE --mountpoint /run/initramfs/live) || fail "live ISO is not mounted"
 read -r live_source live_type <<< "${live_mount}"
 [[ ${live_type} == iso9660 && $(readlink -f "${live_source}") == "${livedev}" ]] || fail "live root is not on the validated ISO medium"
-[[ -f /run/initramfs/live/LiveOS/squashfs.img && -f /run/initramfs/live/payload/image.tar && -f /run/initramfs/live/payload/image.manifest ]] || fail "ISO has no live root or installer payload"
+[[ -f /run/initramfs/live/LiveOS/squashfs.img ]] || fail "ISO has no live root"
+for edition in core gnome; do
+  dir=/run/initramfs/live/payload/${edition}
+  [[ -f ${dir}/image.tar && -f ${dir}/image.manifest ]] || fail "ISO has no ${edition} payload"
+done
 mkdir -p "${payload}"
 mount --bind /run/initramfs/live/payload "${payload}"
 mount -o remount,bind,ro,nosuid,nodev,noexec "${payload}"

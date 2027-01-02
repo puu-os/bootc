@@ -36,17 +36,26 @@ homed:
     - realtime
     - uucp
   identityPath: /var/lib/puu/identity.json
-  sessionLauncher: gnome
 
-seeds:
-  - name: flatpak
-    target: /var/lib/flatpak
-    liveStore: /var/lib/flatpak
-    syncHelper: /usr/libexec/puu/puu-flatpak-sync
-    manifestPath: /usr/share/puu/flatpaks.list
-  - name: models
-    target: /var/lib/vllm/models
-    liveStore: /var/lib/vllm/models
+editions:
+  - name: Puu OS Core
+    description: Minimal system without a desktop
+    directory: core
+    targetImgRef: $core_ref
+    expectedDigest: $core_digest
+  - name: Puu OS GNOME
+    description: Graphical desktop environment
+    directory: gnome
+    targetImgRef: $gnome_ref
+    expectedDigest: $gnome_digest
+    sessionLauncher: gnome
+    seeds:
+      - name: flatpak
+        target: /var/lib/flatpak
+        liveStore: /var/lib/flatpak
+      - name: models
+        target: /var/lib/vllm/models
+        liveStore: /var/lib/vllm/models
 
 k3s:
   role: server

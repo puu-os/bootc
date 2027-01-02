@@ -103,15 +103,6 @@ fi
 [[ "${command}" == build ]] || exit 0
 export TARGET_DIR="${BOARD_DIR}/target" BINARIES_DIR="${BOARD_DIR}/images"
 export HOST_DIR="${BOARD_DIR}/host"
-flatpak_key=disabled
-if [[ "${PUU_VARIANT}" != core ]]; then
-  case "${PUU_FLATPAK_PRESEED:-1}" in
-    1) flatpak_key=$(./scripts/flatpak-seed.sh --key) ;;
-    0) ;;
-    *) echo 'PUU_FLATPAK_PRESEED must be 0 or 1' >&2; exit 1 ;;
-  esac
-fi
-
 . scripts/cosign.sh
 
 scratch=
@@ -152,17 +143,17 @@ prepare_overlay() {
     echo 'refusing a symlinked rootfs overlay' >&2
     return 1
   fi
-  local -a exclude=()
+  local -a exclude=(
+    ':(exclude,literal)usr/share/puu/live'
+    ':(exclude,literal)usr/lib/puu/puu-live-setup'
+    ':(exclude,literal)usr/lib/systemd/system/puu-live-setup.service'
+  )
   if [[ "${PUU_VARIANT}" == core ]]; then
     local -a desktop_paths=(
       etc/pam.d/{gdm-autologin,gdm-launch-environment,gdm-password}
-      usr/lib/dracut/{dracut.conf.d/35-puu-live.conf,modules.d/91puu-live}
       usr/lib/environment.d/10-puu-gtk-renderer.conf
-      usr/lib/puu/puu-live-setup
       usr/lib/systemd/system/flatpak-sync.{service,timer}
       usr/lib/systemd/system/{gdm.service.d/10-puu-ordering.conf,puu-gdm-pulse-cookie.service}
-      usr/lib/systemd/system/{,multi-user.target.wants/}puu-live-setup.service
-      usr/lib/systemd/system/fwupd-refresh.timer.d/10-puu-live.conf
       usr/lib/systemd/user/org.gnome.Shell@user.service.d/10-puu-rt-scheduling.conf
       usr/lib/systemd/user/puu-bootc-notify.{path,service}
       usr/lib/tmpfiles.d/puu-gdm-pulse.conf
@@ -170,8 +161,8 @@ prepare_overlay() {
       usr/libexec/puu/puu-{ensure-gdm-pulse-cookie,flatpak-sync}
       usr/share/flatpak/remotes.d/flathub.flatpakrepo
       usr/share/mime/packages/image-jxl.xml
-      usr/share/polkit-1/rules.d/50-puu-{gdm,live-networkmanager}.rules
-      usr/share/puu/{flatpaks.list,live}
+      usr/share/polkit-1/rules.d/50-puu-gdm.rules
+      usr/share/puu/flatpaks.list
     )
     local path
     for path in "${desktop_paths[@]}"; do
@@ -193,7 +184,7 @@ input_args=(key --exclude .git --exclude __pycache__ --exclude '*.pyc' --exclude
   --path "${defconfig}" --path "${kernel_config}" --path "${SDK_INSTALL_STAMP}"
   --value "source=${BUILDROOT_SRC_DIR}" --value "sdk=${SDK_INSTALL_DIR}"
   --value "board=${BOARD_DIR}" --value "epoch=${SOURCE_DATE_EPOCH}"
-  --value "keys=${key_identity}" --value "flatpaks=${flatpak_key}")
+  --value "keys=${key_identity}")
 has_overrides=false
 if [[ -e "${BOARD_DIR}/local.mk" ]]; then
   has_overrides=true
@@ -202,12 +193,9 @@ env_names=$(compgen -e | LC_ALL=C sort)
 while IFS= read -r name; do
   [[ "${name}" =~ ^(PUU_|BR2_|[A-Za-z0-9_]+_OVERRIDE_SRCDIR$) ]] || continue
   case "${name}" in
-    PUU_COSIGN_*|*PASSWORD*|*TOKEN*|*SECRET*) continue ;;
+    PUU_COSIGN_*|PUU_FLATPAK_PRESEED|PUU_INSTALL_APPIMAGE|*PASSWORD*|*TOKEN*|*SECRET*) continue ;;
     *_OVERRIDE_SRCDIR) has_overrides=true ;;
   esac
-  if [[ "${PUU_VARIANT}" == core && "${name}" == PUU_FLATPAK_PRESEED ]]; then
-    continue
-  fi
   input_args+=(--value "${name}=${!name}")
 done <<< "${env_names}"
 prepare_overlay
@@ -219,11 +207,8 @@ outputs=(--metadata-path "${BOARD_DIR}/images/image.tar"
   --path "${BOARD_DIR}/images/image.manifest"
   --path "${BOARD_DIR}/images/image-${PUU_VERSION}.tar"
   --path "${BOARD_DIR}/images/image-${PUU_VERSION}.manifest")
-if [[ "${PUU_VARIANT}" != core ]]; then
-  outputs+=(--metadata-path "${BOARD_DIR}/images/${BOARD}.iso"
-    --metadata-path "${BOARD_DIR}/images/rootfs.squashfs"
-    --metadata-path "${BOARD_DIR}/images/rootfs-live.squashfs"
-    --path "${BOARD_DIR}/images/${BOARD}-${PUU_VERSION}.iso")
+if [[ "${PUU_VARIANT}" == core ]]; then
+  outputs+=(--metadata-path "${BOARD_DIR}/images/rootfs.squashfs")
 fi
 if [[ -n "${key_identity}" ]]; then
   outputs+=(--path "${BOARD_DIR}/images/cosign"
@@ -312,31 +297,18 @@ if [[ "${modules_changed}" == true ]]; then
 fi
 
 PUU_PUBLIC_KEYS="${public_keys}" make "${make_args[@]}" BR2_ROOTFS_OVERLAY="${scratch}/overlay"
-if [[ "${PUU_VARIANT}" != core ]]; then
-  PUU_OVERLAY_DIR="${scratch}/overlay" PUU_FLATPAK_KEY="${flatpak_key}" \
-    ./scripts/image-live-rootfs.sh
-fi
 ./scripts/image-sign.sh "${secrets_dir}" "${public_keys}"
 if [[ -n "${secrets_dir}" ]]; then
   rm -- "${secrets_dir}/passphrase" "${secrets_dir}"/key-*.private
 fi
-if [[ "${PUU_VARIANT}" != core ]]; then
-  ./scripts/image-live-iso.sh
-fi
-
 current_key_identity=$(signing_identity)
-current_flatpak_key=disabled
-if [[ "${flatpak_key}" != disabled ]]; then
-  current_flatpak_key=$(./scripts/flatpak-seed.sh --key)
-fi
 prepare_overlay
 current_overlay_key=$(cd "${scratch}" && "${state[@]}" key --path overlay)
 current_input_key=$("${state[@]}" "${input_args[@]}" --value "overlay=${current_overlay_key}")
 current_configuration_key=$("${state[@]}" key --path "${BOARD_DIR}/.config")
-if [[ "${flatpak_key}" != "${current_flatpak_key}" || "${key_identity}" != "${current_key_identity}" || \
+if [[ "${key_identity}" != "${current_key_identity}" || \
     "${input_key}" != "${current_input_key}" || "${configuration_key}" != "${current_configuration_key}" ]]; then
   echo "${BOARD}: inputs changed during the build; not recording an up-to-date result" >&2
-  [[ "${flatpak_key}" == "${current_flatpak_key}" ]] || echo "  flatpak key changed: ${flatpak_key} -> ${current_flatpak_key}" >&2
   [[ "${key_identity}" == "${current_key_identity}" ]] || echo "  signing key changed: ${key_identity} -> ${current_key_identity}" >&2
   [[ "${input_key}" == "${current_input_key}" ]] || echo "  input key changed: ${input_key} -> ${current_input_key}" >&2
   [[ "${configuration_key}" == "${current_configuration_key}" ]] || echo "  configuration key changed: ${configuration_key} -> ${current_configuration_key}" >&2

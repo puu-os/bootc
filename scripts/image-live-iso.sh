@@ -30,12 +30,11 @@ osrel="${TARGET_DIR}/usr/lib/os-release"
 stub="${TARGET_DIR}/usr/lib/systemd/boot/efi/${PUU_EFI_STUB_NAME}"
 sdboot="${TARGET_DIR}/usr/lib/systemd/boot/efi/${PUU_EFI_SDBOOT_NAME}"
 rootfs_squashfs="${BINARIES_DIR}/rootfs-live.squashfs"
-oci_archive="${BINARIES_DIR}/image.tar"
-manifest="${BINARIES_DIR}/image.manifest"
-output_iso="${BOARD}.iso"
+output_iso="puu-live-${PUU_ARCH}.iso"
 output_alias="${output_iso%.iso}-${puu_version}.iso"
 cmdline="puu.live SYSTEMD_SULOGIN_FORCE=1 root=live:LABEL=@ISO_VOLUME_ID@ puu.iso=@ISO_VOLUME_ID@ puu.boot-partuuid=@BOOT_PARTUUID@ ro rd.live.image rd.overlay systemd.gpt_auto=0${PUU_CMDLINE_EXTRA} quiet splash plymouth.ignore-serial-consoles plymouth.use-simpledrm vt.global_cursor_default=0 console=tty0"
-image_inputs=("${rootfs_squashfs}" "${oci_archive}" "${manifest}"
+image_inputs=("${rootfs_squashfs}" "${BINARIES_DIR}"/image.{tar,manifest}
+  "${GNOME_DIR:?}/images"/image.{tar,manifest}
   "${kernel}" "${initrd}" "${osrel}" "${stub}" "${sdboot}"
   "${BASH_SOURCE[0]}" "${image_lib}" "${script_dir}/image-live-iso.py")
 inputs=(--value "arch=${PUU_ARCH}" --value "epoch=${SOURCE_DATE_EPOCH}"
@@ -82,8 +81,9 @@ uki="${efi_part}/EFI/Linux/${uki_name}"
 mkdir -p "${efi_part}"/{EFI/{BOOT,Linux,systemd},loader}
 mkdir -p "${iso_tmp}/old" "${iso_tmp}/empty" "${iso_tmp}/root"/{LiveOS,payload,boot}
 ln -s "${rootfs_squashfs}" "${iso_tmp}/root/LiveOS/squashfs.img"
-ln -s "${oci_archive}" "${iso_tmp}/root/payload/image.tar"
-ln -s "${manifest}" "${iso_tmp}/root/payload/image.manifest"
+mkdir "${iso_tmp}/root/payload"/{core,gnome}
+ln -s "${BINARIES_DIR}"/image.{tar,manifest} "${iso_tmp}/root/payload/core/"
+ln -s "${GNOME_DIR}/images"/image.{tar,manifest} "${iso_tmp}/root/payload/gnome/"
 "${HOST_DIR}/bin/python3" "${script_dir}/image-live-iso.py" \
   --arch "${PUU_ARCH}" --epoch "${SOURCE_DATE_EPOCH}" \
   --output "${iso_tmp}/genimage.cfg" \

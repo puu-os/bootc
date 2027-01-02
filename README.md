@@ -28,7 +28,29 @@ make build BOARD=puu-core-x64 PUU_COSIGN_KEY_CMD=
 ```
 
 By default, `build/<BOARD>/images/` contains `image.tar` (an OCI archive),
-`image.manifest` and, for GNOME, `<BOARD>.iso`. Builds do not publish images.
+`image.manifest` and, for Core, `rootfs.squashfs`. Neither installed system
+includes the installer. Builds do not publish images.
+
+### Build a live ISO
+
+Use both board builds and a trusted [installer AppImage][puu-install] for
+the same architecture. The AppImage must support bundled editions. Use the
+same build backend, output directory, version and signing keys for both
+boards. Keep the build directories until the ISO is complete.
+
+For unsigned x86-64 media with the local external tree:
+
+```sh
+make build BOARD=puu-core-x64 PUU_EXTERNAL_COMMIT_ID= PUU_COSIGN_KEY_CMD=
+make build BOARD=puu-gnome-x64 PUU_EXTERNAL_COMMIT_ID= PUU_COSIGN_KEY_CMD=
+make live BOARD=puu-core-x64 \
+  PUU_INSTALL_APPIMAGE=../install/artifacts/puu-install-linux-x64.AppImage
+```
+
+The result is `build/puu-core-x64/images/puu-live-x64.iso`. For ARM64,
+replace `x64` with `arm64` throughout. The ISO boots Core and contains both
+OCI archives. Installation requires no registry access. To omit the GNOME
+Flatpak snapshot, add `PUU_FLATPAK_PRESEED=0` to `make live`.
 
 ### Build inputs
 
@@ -57,9 +79,10 @@ shared passphrase. Keep secrets out of the command text.
 
 ## Install
 
-Write the GNOME ISO to a whole USB device, not a partition. This erases the
-USB drive. Boot the live session and run `sudo puu-install`. The
-[installer][puu-install] erases the selected installation disk.
+Write the live ISO to a whole USB device, not a partition. This erases the
+USB drive. Boot it in UEFI mode. The [installer][puu-install] starts on the
+first console. Choose Core or GNOME, then check the target drive carefully.
+Installation erases that drive.
 
 ## License
 

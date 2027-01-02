@@ -22,10 +22,13 @@ init_puu_arch "${PUU_ARCH}"
 state_helper="${script_dir}/state.py"
 state="${BINARIES_DIR}/.image-live-rootfs.state"
 rootfs="${BINARIES_DIR}/rootfs.squashfs"
-oci_source="${BINARIES_DIR}/rootfs-oci-latest-${PUU_OCI_ARCH}-linux.oci-image.tar"
 output="${BINARIES_DIR}/rootfs-live.squashfs"
-machine_src="${PUU_OVERLAY_DIR:-${script_dir}/../overlay}/usr/share/puu/live/machine.yaml"
-oci_digest=$(python3 "${state_helper}" oci-digest "${oci_source}")
+overlay=${PUU_OVERLAY_DIR:?}
+machine_src="${overlay}/usr/share/puu/live/machine.yaml"
+setup=usr/lib/puu/puu-live-setup
+unit=usr/lib/systemd/system/puu-live-setup.service
+config=$(python3 -B "${script_dir}/image-live-config.py" "${PUU_OCI_ARCH}" "${PUU_VERSION:?}" \
+  "${PUU_INSTALL_APPIMAGE:?}" "${machine_src}" "${BINARIES_DIR}" "${GNOME_DIR:?}/images")
 
 flatpak_key=""
 case "${PUU_FLATPAK_PRESEED:-1}" in
@@ -35,10 +38,11 @@ case "${PUU_FLATPAK_PRESEED:-1}" in
 esac
 
 inputs=(--value "arch=${PUU_ARCH}" --value "epoch=${SOURCE_DATE_EPOCH}"
-  --value "oci_digest=${oci_digest}" --value "preseed=${PUU_FLATPAK_PRESEED:-1}"
+  --value "config=${config}" --value "preseed=${PUU_FLATPAK_PRESEED:-1}"
   --value "flatpak_snapshot=${flatpak_key}")
 for path in "${BASH_SOURCE[0]}" "${image_lib}" "${state_helper}" \
-  "${rootfs}" "${machine_src}" "${HOST_DIR}/bin/fakeroot" "${HOST_DIR}/bin/faked" \
+  "${rootfs}" "${machine_src}" "${script_dir}/image-live-config.py" "${PUU_INSTALL_APPIMAGE}" \
+  "${overlay}/${setup}" "${overlay}/${unit}" "${HOST_DIR}/bin/fakeroot" "${HOST_DIR}/bin/faked" \
   "${HOST_DIR}/bin/unsquashfs" "${HOST_DIR}/bin/mksquashfs"; do
   resolved=$(realpath -e "${path}")
   inputs+=(--path "${path}")
@@ -92,6 +96,8 @@ if [ "${PUU_FLATPAK_PRESEED:-1}" = 1 ]; then
   fi
 fi
 mkdir -p "${work}/root"
+printf '%s\n' "${config}" > "${work}/config.yaml"
+export setup unit overlay
 
 # Extraction, ownership changes and packing must share one fakeroot session.
 # shellcheck disable=SC2016
@@ -102,9 +108,9 @@ mkdir -p "${work}/root"
   rootfs="$3"
   stage="$4"
   output="$5"
-  digest="$6"
+  installer="$6"
   source_date_epoch="$7"
-  machine_src="$8"
+  config="$8"
   flatpak_root="$9"
 
   "$unsquashfs" -q -d "$stage" "$rootfs"
@@ -114,21 +120,34 @@ mkdir -p "${work}/root"
     mv "$flatpak_root/var/lib/flatpak" "$stage/var/lib/flatpak"
     chown -hR 0:0 "$stage/var/lib/flatpak"
   fi
-  install -D -m 0644 "$machine_src" "$stage/usr/share/puu/machine.yaml"
-  printf "\nimage:\n  expectedDigest: %s\n  sourceLabel: null\n" "$digest" >> "$stage/usr/share/puu/machine.yaml"
-  install -d -m 0755 "$stage/etc/sudoers.d"
-  printf "PUU_INSTALL_CONFIG=/usr/share/puu/machine.yaml\n" > "$stage/etc/environment"
-  echo "Defaults env_file=/etc/environment" > "$stage/etc/sudoers.d/30-puu-install"
-  chmod 0644 "$stage/etc/environment"
-  chmod 0440 "$stage/etc/sudoers.d/30-puu-install"
-  touch -d "@${source_date_epoch}" \
-    "$stage/usr/share/puu/machine.yaml" \
-    "$stage/etc/environment" \
-    "$stage/etc/sudoers.d/30-puu-install"
+  install -Dm755 "$installer" "$stage/usr/bin/puu-install"
+  install -Dm644 "$config" "$stage/usr/share/puu-install/config.yaml"
+  install -Dm755 "$overlay/$setup" "$stage/$setup"
+  install -Dm644 "$overlay/$unit" "$stage/$unit"
+  system="$stage/etc/systemd/system"
+  mkdir -p "$system/multi-user.target.wants"
+  ln -s "/$unit" "$system/multi-user.target.wants/puu-live-setup.service"
+  ln -sfT /dev/null "$system/getty@tty1.service"
+  python3 - "$stage/etc/containers/policy.json" <<PY
+import json
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+policy = json.loads(path.read_text())
+policy["transports"]["oci-archive"] = {
+    f"/run/puu-install/payload/{edition}/image.tar": [{"type": "insecureAcceptAnything"}]
+    for edition in ("core", "gnome")
+}
+path.write_text(json.dumps(policy, indent=4) + "\n")
+PY
+  touch -d "@${source_date_epoch}" "$stage/usr/bin/puu-install" \
+    "$stage/usr/share/puu-install/config.yaml" "$stage/$setup" "$stage/$unit" \
+    "$stage/etc/containers/policy.json"
   SOURCE_DATE_EPOCH="$source_date_epoch" "$mksquashfs" "$stage" "$output" -noappend -b 128K -comp zstd
 ' _ "${HOST_DIR}/bin/unsquashfs" "${HOST_DIR}/bin/mksquashfs" \
-  "${rootfs}" "${work}/root" "${work}/rootfs.squashfs" "${oci_digest}" \
-  "${SOURCE_DATE_EPOCH}" "${machine_src}" "${flatpak_root}"
+  "${rootfs}" "${work}/root" "${work}/rootfs.squashfs" "${PUU_INSTALL_APPIMAGE}" \
+  "${SOURCE_DATE_EPOCH}" "${work}/config.yaml" "${flatpak_root}"
 
 test -s "${work}/rootfs.squashfs"
 if [ -e "${output}" ] || [ -L "${output}" ]; then

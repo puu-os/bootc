@@ -10,7 +10,7 @@ PUU_VERSION           ?= 1
 .DEFAULT_GOAL := default
 
 override native_build_targets := configure build
-ifneq ($(and $(filter build,$(MAKECMDGOALS)),$(PUU_CONTAINER)),)
+ifneq ($(and $(filter build live,$(MAKECMDGOALS)),$(PUU_CONTAINER)),)
 ifneq ($(PUU_CONTAINER),docker)
 ifneq ($(PUU_CONTAINER),container)
 $(error invalid PUU_CONTAINER; expected empty, docker or container)
@@ -64,7 +64,7 @@ PUU_ARCH :=
 override PUU_VARIANT :=
 endif
 
-override board_targets := configure build flatpak-update burn
+override board_targets := configure build live flatpak-update burn
 override external_targets := configure build flatpak-update lint
 ifneq ($(filter $(board_targets),$(MAKECMDGOALS)),)
 ifndef BOARD
@@ -76,8 +76,9 @@ ifeq ($(PUU_VARIANT),core)
 ifneq ($(filter flatpak-update,$(MAKECMDGOALS)),)
 $(error flatpak-update is not supported for BOARD=$(BOARD); Core does not include Flatpak)
 endif
-ifneq ($(filter burn,$(MAKECMDGOALS)),)
-$(error burn is not supported for BOARD=$(BOARD); Core does not produce an ISO)
+else
+ifneq ($(filter live burn,$(MAKECMDGOALS)),)
+$(error live and burn require a Core board, e.g. BOARD=puu-core-x64)
 endif
 endif
 
@@ -109,7 +110,8 @@ default: help
 
 help: ## Show this help
 	@awk -F ':[^#]*## ?' '\
-		ENVIRON["PUU_VARIANT"] == "core" && ($$1 == "burn" || $$1 == "flatpak-update") { next } \
+		ENVIRON["PUU_VARIANT"] == "core" && $$1 == "flatpak-update" { next } \
+		ENVIRON["PUU_VARIANT"] == "gnome" && ($$1 == "live" || $$1 == "burn") { next } \
 		/^[a-z_-]+:[^#]*##/ { printf "  make %-20s %s\n", $$1, $$2 }' $(MAKEFILE_LIST)
 	@printf '\n'
 	@printf '  %-25s %s\n' \
@@ -117,7 +119,8 @@ help: ## Show this help
 		'PUU_EXTERNAL_PATH' 'Parent directory of br2-external (default: ../)' \
 		'PUU_EXTERNAL_COMMIT_ID' 'Full local commit ID; set empty to use the working tree' \
 		'PUU_CONTAINER' 'empty: native (default), docker: Docker, container: Apple container'
-ifneq ($(PUU_VARIANT),core)
+ifneq ($(PUU_VARIANT),gnome)
+	@printf '  %-25s %s\n' 'PUU_INSTALL_APPIMAGE' 'Standalone installer for the live ISO'
 	@printf '  %-25s %s\n' 'PUU_FLATPAK_PRESEED' '1: seed the live image (default), 0: skip'
 endif
 	@printf '  %-25s %s\n' \
@@ -160,22 +163,27 @@ export BR2_EXTERNAL_PUU_PATH
 unexport PUU_EXTERNAL_PATH PUU_EXTERNAL_COMMIT_ID
 configure: ## Force <BOARD> configuration
 build: ## Incrementally build <BOARD> (FORCE=1 to run again)
+live: ## Assemble the Core live ISO from both built editions and PUU_INSTALL_APPIMAGE
+export PUU_INSTALL_APPIMAGE PUU_ARCH
 $(native_build_targets): $(BUILDROOT_TARBALL) $(SDK_ROOT)configs/$(SDK_ARCH)_defconfig
 	@SDK_INSTALL_DIR=$$(env -u PUU_COSIGN_KEY_CMD -u PUU_COSIGN_PASSWORD_CMD "$(SDK_BUILD)" "$(SDK_ARCH)")
 	export SDK_INSTALL_DIR
-	PUU_ARCH="$(PUU_ARCH)" ./scripts/buildroot-board.sh "$@"
+	./scripts/buildroot-board.sh "$@"
 
 ifeq ($(native_build_targets),configure)
 export OUTPUT_DIR
-build:
-	@./scripts/container-build.sh "$(PUU_CONTAINER)"
+build live:
+	@./scripts/container-build.sh "$(PUU_CONTAINER)" "$@"
+else
+live:
+	@./scripts/image-live.sh
 endif
 
 flatpak-update: ## Update the pinned Flatpak snapshot for <BOARD>
-	PUU_ARCH="$(PUU_ARCH)" ./scripts/buildroot-board.sh "$@"
+	./scripts/buildroot-board.sh "$@"
 
-burn: ## Write <BOARD>.iso to DEVICE
-	./scripts/burn.sh "$(BOARD_DIR)/images/$(BOARD).iso" "$(DEVICE)"
+burn: ## Write the Core live ISO to DEVICE
+	./scripts/burn.sh "$(BOARD_DIR)/images/puu-live-$(PUU_ARCH).iso" "$(DEVICE)"
 
 clean: ## Remove build artifacts
 	@output="$(abspath $(OUTPUT_DIR))"

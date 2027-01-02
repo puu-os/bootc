@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 
 [Unit]
-Description=Configure puu live session (live-mode only)
+Description=Install Puu OS from live media
 ConditionKernelCommandLine=puu.live
-After=systemd-tmpfiles-setup.service local-fs.target
-Before=display-manager.service systemd-user-sessions.service
+After=systemd-tmpfiles-setup.service local-fs.target plymouth-quit-wait.service
+Conflicts=getty@tty1.service
 
 [Service]
-Type=oneshot
-RemainAfterExit=yes
+Type=idle
 ExecStart=/usr/lib/puu/puu-live-setup
+StandardInput=tty
+StandardOutput=tty
+StandardError=tty
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+Environment=TERM=linux
+Restart=always
+RestartSec=3s
 
 [Install]
 WantedBy=multi-user.target

@@ -42,11 +42,19 @@ if [[ -d /run/puu-signing ]]; then
   export PUU_COSIGN_PASSWORD_CMD='cat /run/puu-signing/passphrase'
 fi
 
-make build BOARD="${BOARD}" OUTPUT_DIR="${output_dir}"
+goal=${1:-build}
+make "${goal}" BOARD="${BOARD}" OUTPUT_DIR="${output_dir}"
 
 board_dir="${output_dir}/${BOARD}"
 install -d "${artifacts_dir}"
-rsync --archive --delete --filter='risk /images/cosign/***' \
+if [[ ${goal} == live ]]; then
+  install -d "${artifacts_dir}/images"
+  rsync --archive "${board_dir}/images/puu-live-${BOARD##*-}"{,"-${PUU_VERSION}"}.iso \
+    "${artifacts_dir}/images/"
+  exit 0
+fi
+rsync --archive --delete --exclude='*.iso' --exclude='rootfs-live.squashfs' \
+  --filter='risk /images/cosign/***' \
   --filter='risk /images/image.signed/***' --filter='risk /images/cosign.pub' \
   --filter='protect *' \
   "${board_dir}/.config" "${board_dir}/images" "${artifacts_dir}/"
