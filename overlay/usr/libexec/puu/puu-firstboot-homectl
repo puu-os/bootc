@@ -41,10 +41,10 @@ def main() -> None:
         return
 
     username = identity.get("userName")
-    session = identity.get("preferredSessionLauncher", "gnome")
+    session = identity.get("preferredSessionLauncher")
     if not fs.text(username) or not username or username in (".", "..") or "/" in username:
         sys.exit("Invalid first-boot user name")
-    if not fs.text(session) or not session:
+    if session is not None and (not fs.text(session) or not session):
         sys.exit("Invalid first-boot session")
     real_name = identity.get("realName")
     if not real_name or real_name == "Puu live user":
@@ -74,10 +74,11 @@ def main() -> None:
         "s", username,
     ])
 
-    accounts_dir = Path("/var/lib/AccountsService/users")
-    atomic_write_text(
-        accounts_dir / username, f"[User]\nSession={session}\nSystemAccount=false\n", 0o600
-    )
+    if session is not None:
+        accounts_dir = Path("/var/lib/AccountsService/users")
+        atomic_write_text(
+            accounts_dir / username, f"[User]\nSession={session}\nSystemAccount=false\n", 0o600
+        )
 
     fs.IDENTITY_FAILED_PATH.unlink(missing_ok=True)
     fs.IDENTITY_PATH.unlink(missing_ok=True)

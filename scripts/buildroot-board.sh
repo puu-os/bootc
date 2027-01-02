@@ -163,14 +163,13 @@ prepare_overlay() {
       usr/lib/puu/puu-live-setup
       usr/lib/systemd/system/flatpak-sync.{service,timer}
       usr/lib/systemd/system/{gdm.service.d/10-puu-ordering.conf,puu-gdm-pulse-cookie.service}
-      usr/lib/systemd/system/puu-firstboot-homectl.service
       usr/lib/systemd/system/{,multi-user.target.wants/}puu-live-setup.service
       usr/lib/systemd/system/fwupd-refresh.timer.d/10-puu-live.conf
       usr/lib/systemd/user/org.gnome.Shell@user.service.d/10-puu-rt-scheduling.conf
       usr/lib/systemd/user/puu-bootc-notify.{path,service}
       usr/lib/tmpfiles.d/puu-gdm-pulse.conf
       usr/lib/user-tmpfiles.d/puu-{evolution,wireplumber}.conf
-      usr/libexec/puu/puu-{ensure-gdm-pulse-cookie,firstboot-homectl,flatpak-sync}
+      usr/libexec/puu/puu-{ensure-gdm-pulse-cookie,flatpak-sync}
       usr/share/flatpak/remotes.d/flathub.flatpakrepo
       usr/share/mime/packages/image-jxl.xml
       usr/share/plymouth
