@@ -41,13 +41,7 @@ image_inputs=("${rootfs_squashfs}" "${oci_archive}" "${manifest}"
 inputs=(--value "arch=${PUU_ARCH}" --value "epoch=${SOURCE_DATE_EPOCH}"
   --value "version=${puu_version}" --value "kernel_version=${kver}" --value "cmdline=${cmdline}"
   --path "${state_helper}")
-for path in "${image_inputs[@]}"; do
-  resolved=$(realpath -e "${path}")
-  inputs+=(--path "${path}")
-  [ "${path}" = "${resolved}" ] || inputs+=(--path "${resolved}")
-done
-for tool in python3 ukify genimage mattrib xorriso; do
-  path="${HOST_DIR}/bin/${tool}"
+for path in "${image_inputs[@]}" "${HOST_DIR}"/bin/{python3,ukify,genimage,mattrib,xorriso}; do
   resolved=$(realpath -e "${path}")
   inputs+=(--path "${path}")
   [ "${path}" = "${resolved}" ] || inputs+=(--path "${resolved}")
