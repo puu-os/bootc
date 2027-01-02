@@ -38,11 +38,11 @@ the same architecture. The AppImage must support bundled editions. Use the
 same build backend, output directory, version and signing keys for both
 boards. Keep the build directories until the ISO is complete.
 
-For unsigned x86-64 media with the local external tree:
+For unsigned x86-64 media:
 
 ```sh
-make build BOARD=puu-core-x64 PUU_EXTERNAL_COMMIT_ID= PUU_COSIGN_KEY_CMD=
-make build BOARD=puu-gnome-x64 PUU_EXTERNAL_COMMIT_ID= PUU_COSIGN_KEY_CMD=
+make build BOARD=puu-core-x64 PUU_COSIGN_KEY_CMD=
+make build BOARD=puu-gnome-x64 PUU_COSIGN_KEY_CMD=
 make live BOARD=puu-core-x64 \
   PUU_INSTALL_APPIMAGE=../install/artifacts/puu-install-linux-x64.AppImage
 ```

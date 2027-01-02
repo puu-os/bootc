@@ -21,7 +21,7 @@ endif
 
 include br2-sdk/Makefile
 PUU_EXTERNAL_PATH      ?= ../
-PUU_EXTERNAL_COMMIT_ID ?= 323bd70f2ef687693d7fd510f587ac655d072899
+PUU_EXTERNAL_COMMIT_ID ?= 9a24deaaf370af489536c5b129269ed441736c2f
 OVERLAY               ?= overlay
 PUU_OVERLAY_DIR       := $(abspath $(OVERLAY))
 ifeq ($(and $(PUU_OVERLAY_DIR),$(wildcard $(PUU_OVERLAY_DIR)/.)),)
