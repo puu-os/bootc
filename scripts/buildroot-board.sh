@@ -156,8 +156,6 @@ prepare_overlay() {
   if [[ "${PUU_VARIANT}" == core ]]; then
     local -a desktop_paths=(
       etc/pam.d/{gdm-autologin,gdm-launch-environment,gdm-password}
-      etc/plymouth
-      usr/lib/bootc/kargs.d/{10-puu-plymouth,15-puu-arm64-plymouth}.toml
       usr/lib/dracut/{dracut.conf.d/35-puu-live.conf,modules.d/91puu-live}
       usr/lib/environment.d/10-puu-gtk-renderer.conf
       usr/lib/puu/puu-live-setup
@@ -172,7 +170,6 @@ prepare_overlay() {
       usr/libexec/puu/puu-{ensure-gdm-pulse-cookie,flatpak-sync}
       usr/share/flatpak/remotes.d/flathub.flatpakrepo
       usr/share/mime/packages/image-jxl.xml
-      usr/share/plymouth
       usr/share/polkit-1/rules.d/50-puu-{gdm,live-networkmanager}.rules
       usr/share/puu/{flatpaks.list,live}
     )
