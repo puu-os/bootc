@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) Opinsys Oy 2026
 
-app.devsuite.Ptyxis
 com.github.tchx84.Flatseal
 org.gnome.Calculator
 org.gnome.Calendar
