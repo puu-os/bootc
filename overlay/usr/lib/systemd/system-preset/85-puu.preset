@@ -9,7 +9,6 @@ enable puu-nvidia-cdi-refresh.service
 enable iwd.service
 enable avahi-daemon.service
 disable containerd.service
-disable tpm2cd-fido2.service
 enable sshd.service
 enable systemd-resolved.service
 enable systemd-timesyncd.service
