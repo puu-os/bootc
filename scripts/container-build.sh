@@ -37,10 +37,7 @@ run_args=(
   --mount "type=bind,source=${workspace},target=/workspace"
 )
 if [[ ${goal} == live ]]; then
-  installer=$(realpath -- "${PUU_INSTALL_APPIMAGE:?Set PUU_INSTALL_APPIMAGE to the standalone installer}")
-  [[ -f ${installer} ]] || { echo "Missing AppImage: ${installer}" >&2; exit 1; }
-  run_args+=(--env PUU_INSTALL_APPIMAGE=/installer.AppImage
-    --mount "type=bind,source=${installer},target=/installer.AppImage,readonly")
+  run_args+=(--env "PUU_INSTALL_VERSION=${PUU_INSTALL_VERSION:?}")
 else
   run_args+=(--env PUU_EXTERNAL_PATH=/ --env PUU_EXTERNAL_COMMIT_ID=
     --mount "type=bind,source=${BR2_EXTERNAL_PUU_PATH:?},target=/br2-external,readonly")

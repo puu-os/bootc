@@ -6,6 +6,7 @@ SHELL := bash
 .SHELLFLAGS := -euo pipefail -c
 
 PUU_VERSION           ?= 1
+PUU_INSTALL_VERSION   ?= 1.4.3
 
 .DEFAULT_GOAL := default
 
@@ -120,7 +121,7 @@ help: ## Show this help
 		'PUU_EXTERNAL_COMMIT_ID' 'Full local commit ID; set empty to use the working tree' \
 		'PUU_CONTAINER' 'empty: native (default), docker: Docker, container: Apple container'
 ifneq ($(PUU_VARIANT),gnome)
-	@printf '  %-25s %s\n' 'PUU_INSTALL_APPIMAGE' 'Standalone installer for the live ISO'
+	@printf '  %-25s %s\n' 'PUU_INSTALL_VERSION' 'Installer release for the live ISO (default: 1.4.3)'
 	@printf '  %-25s %s\n' 'PUU_FLATPAK_PRESEED' '1: seed the live image (default), 0: skip'
 endif
 	@printf '  %-25s %s\n' \
@@ -163,8 +164,8 @@ export BR2_EXTERNAL_PUU_PATH
 unexport PUU_EXTERNAL_PATH PUU_EXTERNAL_COMMIT_ID
 configure: ## Force <BOARD> configuration
 build: ## Incrementally build <BOARD> (FORCE=1 to run again)
-live: ## Assemble the Core live ISO from both built editions and PUU_INSTALL_APPIMAGE
-export PUU_INSTALL_APPIMAGE PUU_ARCH
+live: ## Assemble the Core live ISO from both built editions
+export PUU_INSTALL_VERSION PUU_ARCH
 $(native_build_targets): $(BUILDROOT_TARBALL) $(SDK_ROOT)configs/$(SDK_ARCH)_defconfig
 	@SDK_INSTALL_DIR=$$(env -u PUU_COSIGN_KEY_CMD -u PUU_COSIGN_PASSWORD_CMD "$(SDK_BUILD)" "$(SDK_ARCH)")
 	export SDK_INSTALL_DIR

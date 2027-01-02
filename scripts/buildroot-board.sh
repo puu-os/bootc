@@ -193,7 +193,7 @@ env_names=$(compgen -e | LC_ALL=C sort)
 while IFS= read -r name; do
   [[ "${name}" =~ ^(PUU_|BR2_|[A-Za-z0-9_]+_OVERRIDE_SRCDIR$) ]] || continue
   case "${name}" in
-    PUU_COSIGN_*|PUU_FLATPAK_PRESEED|PUU_INSTALL_APPIMAGE|*PASSWORD*|*TOKEN*|*SECRET*) continue ;;
+    PUU_COSIGN_*|PUU_FLATPAK_PRESEED|PUU_INSTALL_VERSION|*PASSWORD*|*TOKEN*|*SECRET*) continue ;;
     *_OVERRIDE_SRCDIR) has_overrides=true ;;
   esac
   input_args+=(--value "${name}=${!name}")

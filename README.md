@@ -33,18 +33,17 @@ includes the installer. Builds do not publish images.
 
 ### Build a live ISO
 
-Use both board builds and a trusted [installer AppImage][puu-install] for
-the same architecture. The AppImage must support bundled editions. Use the
-same build backend, output directory, version and signing keys for both
-boards. Keep the build directories until the ISO is complete.
+Use the same backend, output directory, version and signing keys for both
+boards. Keep both build directories until the ISO is complete. `make live`
+downloads the [installer][puu-install] for the board architecture and checks
+its SHA-256 digest. `PUU_INSTALL_VERSION` defaults to `1.4.3`.
 
 For unsigned x86-64 media:
 
 ```sh
 make build BOARD=puu-core-x64 PUU_COSIGN_KEY_CMD=
 make build BOARD=puu-gnome-x64 PUU_COSIGN_KEY_CMD=
-make live BOARD=puu-core-x64 \
-  PUU_INSTALL_APPIMAGE=../install/artifacts/puu-install-linux-x64.AppImage
+make live BOARD=puu-core-x64
 ```
 
 The result is `build/puu-core-x64/images/puu-live-x64.iso`. For ARM64,

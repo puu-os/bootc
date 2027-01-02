@@ -4,7 +4,6 @@
 
 set -euo pipefail
 
-: "${PUU_INSTALL_APPIMAGE:?Set PUU_INSTALL_APPIMAGE to the standalone installer}"
 : "${BOARD_DIR:?}" "${PUU_ARCH:?}"
 output=$(dirname -- "${BOARD_DIR}")
 export GNOME_DIR="${output}/puu-gnome-${PUU_ARCH}"
@@ -33,5 +32,6 @@ if [[ -d ${BINARIES_DIR}/cosign || -d ${GNOME_DIR}/images/cosign ]]; then
   }
 fi
 
-TARGET_DIR="${GNOME_DIR}/target" BOARD="puu-gnome-${PUU_ARCH}" ./scripts/image-live-rootfs.sh
+installer=$(./scripts/fetch-installer.sh)
+TARGET_DIR="${GNOME_DIR}/target" BOARD="puu-gnome-${PUU_ARCH}" ./scripts/image-live-rootfs.sh "$installer"
 ./scripts/image-live-iso.sh

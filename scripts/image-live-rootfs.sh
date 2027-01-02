@@ -28,7 +28,7 @@ machine_src="${overlay}/usr/share/puu/live/machine.yaml"
 setup=usr/lib/puu/puu-live-setup
 unit=usr/lib/systemd/system/puu-live-setup.service
 config=$(python3 -B "${script_dir}/image-live-config.py" "${PUU_OCI_ARCH}" "${PUU_VERSION:?}" \
-  "${PUU_INSTALL_APPIMAGE:?}" "${machine_src}" "${BINARIES_DIR}" "${GNOME_DIR:?}/images")
+  "${1:?missing installer}" "${machine_src}" "${BINARIES_DIR}" "${GNOME_DIR:?}/images")
 
 flatpak_key=""
 case "${PUU_FLATPAK_PRESEED:-1}" in
@@ -41,7 +41,7 @@ inputs=(--value "arch=${PUU_ARCH}" --value "epoch=${SOURCE_DATE_EPOCH}"
   --value "config=${config}" --value "preseed=${PUU_FLATPAK_PRESEED:-1}"
   --value "flatpak_snapshot=${flatpak_key}")
 for path in "${BASH_SOURCE[0]}" "${image_lib}" "${state_helper}" \
-  "${rootfs}" "${machine_src}" "${script_dir}/image-live-config.py" "${PUU_INSTALL_APPIMAGE}" \
+  "${rootfs}" "${machine_src}" "${script_dir}/image-live-config.py" "$1" \
   "${overlay}/${setup}" "${overlay}/${unit}" "${HOST_DIR}/bin/fakeroot" "${HOST_DIR}/bin/faked" \
   "${HOST_DIR}/bin/unsquashfs" "${HOST_DIR}/bin/mksquashfs"; do
   resolved=$(realpath -e "${path}")
@@ -146,7 +146,7 @@ PY
     "$stage/etc/containers/policy.json"
   SOURCE_DATE_EPOCH="$source_date_epoch" "$mksquashfs" "$stage" "$output" -noappend -b 128K -comp zstd
 ' _ "${HOST_DIR}/bin/unsquashfs" "${HOST_DIR}/bin/mksquashfs" \
-  "${rootfs}" "${work}/root" "${work}/rootfs.squashfs" "${PUU_INSTALL_APPIMAGE}" \
+  "${rootfs}" "${work}/root" "${work}/rootfs.squashfs" "$1" \
   "${SOURCE_DATE_EPOCH}" "${work}/config.yaml" "${flatpak_root}"
 
 test -s "${work}/rootfs.squashfs"
