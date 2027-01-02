@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2024-2026 Jarkko Sakkinen <jarkko@kernel.org>
+# Copyright (C) Opinsys Oy 2024-2026
 #
 # Toolchain-only SDK for x86_64. Built from the pristine Buildroot
 # tarball (no tpmdd patch) and cached as an external toolchain.

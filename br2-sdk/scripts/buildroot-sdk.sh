@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) Opinsys Oy 2026
-# Copyright (C) 2026 Jarkko Sakkinen <jarkko@kernel.org>
 
 set -euo pipefail
 umask 022

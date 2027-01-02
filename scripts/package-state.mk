@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) Opinsys Oy 2026
-# Copyright (C) 2026 Jarkko Sakkinen <jarkko@kernel.org>
 
 BR_PATH = "$(HOST_DIR)/bin:$(HOST_DIR)/sbin:<system-path>"
 PUU_STATE_EXPANDED_FIELDS := VERSION DL_VERSION SOURCE SITE SITE_METHOD PATCH \

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
-# Copyright (C) 2024-2026 Jarkko Sakkinen <jarkko@kernel.org>
+# Copyright (C) Opinsys Oy 2024-2026
 
 # Use directly or include from a consumer's Makefile.
 SDK_ROOT			:= $(dir $(lastword $(MAKEFILE_LIST)))

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) Opinsys Oy 2026
-# Copyright (C) 2026 Jarkko Sakkinen <jarkko@kernel.org>
 
 """Describe a pristine Buildroot SDK independently of its consumer."""
 
